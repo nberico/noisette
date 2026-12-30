@@ -1,3 +1,4 @@
+import { plannedKcal } from './move'
 import type { Activity, Food, Profile, Pump, Weight } from './types'
 
 /**
@@ -20,6 +21,11 @@ const FLOOR_FEEDING = 1800
 const FLOOR = 1400
 const RECOVERY_WEEKS = 8
 export const maxDeficit = (feeding: boolean) => (feeding ? 300 : 450)
+/**
+ * Effort total, repas et activité ensemble. En allaitement : 500 kcal/jour, comme l'essai
+ * de Lovelady (2000, femmes en surpoids). Sinon 550, soit 0,5 kg par semaine.
+ */
+export const maxTotal = (feeding: boolean) => (feeding ? 500 : 550)
 /** Énergie d'un kilo de poids corporel : approximation courante. */
 const KCAL_PER_KG = 7700
 
@@ -56,11 +62,21 @@ export interface Plan {
   needed: number
   /** Date estimée du poids visé, au déficit réellement appliqué. */
   eta: string | null
+  /** Activité prévue, en moyenne par jour. */
+  planned: number
+  /** Effort total prévu par jour, repas et activité. */
+  total: number
+  /** Activité du jour à remanger pour ne pas dépasser l'effort maximal. */
+  eatBack: number
+  /** Mode date : kcal que l'activité pourrait encore apporter chaque jour. */
+  gap: number
+  /** Date la plus proche à l'effort total maximal. */
+  best: string | null
   /** Mode date : la date choisie est passée ou trop proche. */
   late: boolean
 }
 
-export function plan(p: Profile, kg: number, pumps: Pump[], today = isoDate()): Plan {
+export function plan(p: Profile, kg: number, pumps: Pump[], today = isoDate(), active = 0): Plan {
   const bmr = 10 * kg + 6.25 * p.height - 5 * p.age - 161 // Mifflin-St Jeor, femme
   const base = bmr * ACTIVITY[p.activity]
   const milk = milkKcal(p, pumps, today)
@@ -73,13 +89,21 @@ export function plan(p: Profile, kg: number, pumps: Pump[], today = isoDate()): 
   const max = maxDeficit(feeding)
   const daysLeft = p.targetDate ? daysBetween(start, p.targetDate) : 0
   const needed = p.pace === 'date' && toLose && daysLeft > 0 ? (toLose * KCAL_PER_KG) / daysLeft : 0
-  const pace = { maintien: 0, doux: 150, modere: max, date: daysLeft > 0 ? Math.min(needed, max) : 150 }[p.pace]
+  const cap = maxTotal(feeding)
+  const planned = Math.min(plannedKcal(p.move, kg, p.activity), cap)
+  const pace = { maintien: 0, doux: 150, modere: max, date: daysLeft > 0 ? Math.min(Math.max(0, needed - planned), max) : 150 }[p.pace]
   const wanted = toLose ? pace : 0
   const asked = recovery ? 0 : wanted
   const floor = Math.min(feeding ? FLOOR_FEEDING : FLOOR, maintenance)
-  const kcal = Math.round(Math.max(maintenance - asked, floor) / 10) * 10
-  const deficit = Math.max(0, Math.round(maintenance - kcal))
-  const steady = Math.min(wanted, maintenance - floor)
+  const meals = Math.round(Math.max(maintenance - asked, floor) / 10) * 10
+  const deficit = Math.max(0, Math.round(maintenance - meals))
+  const losing = toLose > 0 && p.pace !== 'maintien'
+  // Ce que l'activité peut creuser aujourd'hui ; le surplus se remange.
+  const room = losing && !recovery ? cap - Math.min(asked, maintenance - floor) : 0
+  const eatBack = Math.round(Math.max(0, active - room) / 10) * 10
+  const kcal = meals + eatBack
+  const food = Math.min(wanted, maintenance - floor)
+  const steady = losing ? Math.min(cap, food + planned) : 0
   const eta = steady >= 10 ? addDays(start, Math.ceil((toLose * KCAL_PER_KG) / steady)) : null
   // EFSA : + 19 g en allaitement complet jusqu'à 6 mois, + 13 g ensuite ou en partiel.
   const protein = Math.round(kg * 1.2 + (!feeding ? 0 : milk >= 500 && underSixMonths(p.babyBirth, today) ? 19 : 13))
@@ -89,7 +113,9 @@ export function plan(p: Profile, kg: number, pumps: Pump[], today = isoDate()): 
     protein, fat, carbs: Math.round((kcal - protein * 4 - fat * 9) / 4),
     waterMl: 1600 + Math.round((Math.min(milk, MILK_EXCLUSIVE) / MILK_EXCLUSIVE) * 7) * 100,
     recovery, floored: wanted > 0 && maintenance - wanted < floor,
-    needed: Math.round(needed), eta,
+    needed: Math.round(needed), eta, planned, total: Math.round(steady), eatBack,
+    gap: Math.max(0, Math.round(Math.min(needed, cap) - steady)),
+    best: losing ? addDays(start, Math.ceil((toLose * KCAL_PER_KG) / cap)) : null,
     late: p.pace === 'date' && toLose > 0 && (daysLeft <= 0 || needed > steady + 1),
   }
 }

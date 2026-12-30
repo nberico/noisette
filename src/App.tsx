@@ -3,6 +3,9 @@ import { Capacitor } from '@capacitor/core'
 import { useEffect, useRef, useState } from 'react'
 import { FoodPicker, Kitchen, RecipeSheet } from './Kitchen'
 import MealEditor from './MealEditor'
+import { Moving, MoveSheet, ProgramSheet, StepsSheet } from './Moving'
+import { canCountSteps, readSteps } from './health'
+import { dayKcal, sport, walkMinutes } from './move'
 import { checkUpdate, VERSION } from './update'
 import Onboarding, { Choices, FEEDING } from './Onboarding'
 import { shareBackup } from './device'
@@ -14,11 +17,14 @@ import { dayMonthYear, longDate, nf, Num, Pet, Photo, PhotoButton, Sheet } from 
 export type Update = (f: (d: Data) => Data) => void
 export type Open =
   | { k: 'recipe'; recipe: Recipe } | { k: 'pick' }
+  | { k: 'move' } | { k: 'steps' } | { k: 'program' }
   | { k: 'add' } | { k: 'weight' } | { k: 'pump' } | { k: 'feeding' }
   | { k: 'meal'; photo?: string; meal?: Meal; manual?: boolean }
 
-const planFor = (d: Data, date: string) =>
-  plan(d.profile!, latestWeight(d.weights.filter((w) => w.date <= date), d.profile!.weight), d.pumps.filter((x) => x.date === date), date)
+export const planFor = (d: Data, date: string) => {
+  const p = d.profile!, kg = latestWeight(d.weights.filter((w) => w.date <= date), p.weight)
+  return plan(p, kg, d.pumps.filter((x) => x.date === date), date, dayKcal(d.moves.filter((m) => m.date === date), d.steps[date] ?? 0, kg, p.activity))
+}
 
 function message(p: Profile, eaten: number, target: number, meals: number, water: number, waterGoal: number, today: boolean) {
   const say = (douce: string, drole: string, directe: string) => ({ douce, drole, directe })[p.tone]
@@ -38,6 +44,7 @@ function Today({ d, update, date, setDate, open }: { d: Data; update: Update; da
   const t = sum(meals.flatMap((m) => m.items))
   const water = d.water[date] ?? 0
   const pumps = d.pumps.filter((x) => x.date === date)
+  const moved = d.moves.filter((m) => m.date === date)
   const today = isoDate()
   const left = g.kcal - t.kcal
   const C = 2 * Math.PI * 84
@@ -57,7 +64,7 @@ function Today({ d, update, date, setDate, open }: { d: Data; update: Update; da
           <div><b>{nf(Math.abs(left))}</b><span>{left >= 0 ? 'kcal restantes' : 'kcal en plus'}</span></div>
         </div>
         <div className="says"><Pet size={92} mood={meals.length ? 'cheer' : 'happy'} /><p>{message(p, t.kcal, g.kcal, meals.length, water, g.waterMl, date === today)}</p></div>
-        <p className="sumline">{nf(t.kcal)} mangées sur {nf(g.kcal)}{g.milk > 0 && <> · dont <b>{nf(g.milk)} pour le lait</b></>}</p>
+        <p className="sumline">{nf(t.kcal)} mangées sur {nf(g.kcal)}{g.milk > 0 && <> · dont <b>{nf(g.milk)} pour le lait</b></>}{g.eatBack > 0 && <> · dont <b>{nf(g.eatBack)} pour ton activité</b></>}</p>
         <div className="macros">
           {([['Protéines', t.protein, g.protein, 'p'], ['Glucides', t.carbs, g.carbs, 'c'], ['Lipides', t.fat, g.fat, 'f']] as const).map(([n, v, max, c]) => (
             <div key={n}><span>{n}</span><div className={'bar ' + c}><i style={{ width: Math.min(100, (v / max) * 100) + '%' }} /></div><small>{nf(v)} / {nf(max)} g</small></div>
@@ -69,6 +76,9 @@ function Today({ d, update, date, setDate, open }: { d: Data; update: Update; da
         <div className="bar w"><i style={{ width: Math.min(100, (water / g.waterMl) * 100) + '%' }} /></div>
         <div className="btns"><button disabled={!water} aria-label="Retirer 250 ml" onClick={() => pour(-250)}>−</button><button onClick={() => pour(250)}>+ Verre 250 ml</button><button onClick={() => pour(500)}>+ 500 ml</button></div>
       </section>
+      <button className="card meal" onClick={() => open({ k: 'move' })}>
+        <span><small>Bouger</small><b>{moved.length ? moved.map((m) => `${sport(m.kind).name}, ${m.minutes} min`).join(' · ') : 'Ajouter une activité'}</b>{!!d.steps[date] && <small>{nf(d.steps[date])} pas</small>}</span><strong>+</strong>
+      </button>
       {p.pumps && p.feeding !== 'non' && (
         <section className="card">
           <div className="head"><h2>Lait tiré</h2><button className="link" onClick={() => open({ k: 'pump' })}>+ Ajouter</button></div>
@@ -98,7 +108,7 @@ function Goal({ d }: { d: Data }) {
   return (
     <p className="tip">
       {g.eta ? <>{nf(p.target, 1)} kg vers le <b>{dayMonthYear(g.eta)}</b>, au plus tôt.</> : 'Pas de déficit possible pour le moment sans descendre trop bas.'}
-      {p.pace === 'date' && p.targetDate && (g.late ? ` Ta date (${dayMonthYear(p.targetDate)}) est trop proche : tu peux la décaler dans Profil.` : ` Tu tiens ta date du ${dayMonthYear(p.targetDate)}.`)}
+      {p.pace === 'date' && p.targetDate && (g.late ? ` Ta date (${dayMonthYear(p.targetDate)}) est trop proche${g.gap >= 10 ? ` : ajoute ${walkMinutes(g.gap, latestWeight(d.weights, p.weight))} min de marche par jour pour t'en approcher, dans Bouger` : ' : tu peux la décaler dans Profil'}.` : ` Tu tiens ta date du ${dayMonthYear(p.targetDate)}.`)}
     </p>
   )
 }
@@ -164,7 +174,7 @@ function Settings({ d, onEdit, open }: { d: Data; onEdit: () => void; open: (o: 
       <section className="card">
         <h2>Mon plan</h2>
         <p className="huge">{nf(g.kcal)}<small> kcal aujourd'hui</small></p>
-        <p className="mute">Dépense {nf(g.maintenance - g.milk)} + lait {nf(g.milk)} − déficit {nf(g.deficit)}</p>
+        <p className="mute">Dépense {nf(g.maintenance - g.milk)} + lait {nf(g.milk)} − déficit {nf(g.deficit)}{g.eatBack > 0 && ` + activité ${nf(g.eatBack)}`}</p>
         <Goal d={d} />
         <button className="cta soft" onClick={onEdit}>Modifier mon profil</button>
       </section>
@@ -191,7 +201,8 @@ function Settings({ d, onEdit, open }: { d: Data; onEdit: () => void; open: (o: 
         </details>
         <details><summary>D'où viennent les chiffres</summary>
           <p><b>Publiés :</b> dépense de repos (Mifflin-St Jeor, avec une erreur courante de 10 %), coût du lait (EFSA, FAO/OMS), eau et supplément de protéines (EFSA), minimum de 1 800 kcal en allaitement (Institute of Medicine), IMC minimal de 18,5 (OMS).</p>
-          <p><b>Choix prudents de l'app :</b> 8 semaines sans déficit, 300 kcal de déficit au plus en allaitement et 450 sinon, minimum de 1 400 kcal hors allaitement, 1,2 g de protéines par kilo, 80 kcal par tétée.</p>
+          <p><b>Choix prudents de l'app :</b> 8 semaines sans déficit, 300 kcal de déficit au plus en allaitement et 450 sinon, minimum de 1 400 kcal hors allaitement, 1,2 g de protéines par kilo, 80 kcal par tétée, effort total de 500 kcal par jour au plus en allaitement et 550 sinon, repas et activité ensemble.</p>
+          <p><b>Activités :</b> valeurs moyennes du Compendium 2024 des activités physiques, sans l'énergie du repos.</p>
           <p>Ces repères ne remplacent pas l'avis de ta sage-femme ou de ton médecin.</p>
         </details>
       </section>
@@ -265,7 +276,7 @@ function FeedingSheet({ p, update, onClose }: { p: Profile; update: Update; onCl
 
 export default function App() {
   const { data: d, update, error } = useData()
-  const [tab, setTab] = useState<'today' | 'kitchen' | 'progress' | 'me'>('today')
+  const [tab, setTab] = useState<'today' | 'kitchen' | 'move' | 'progress' | 'me'>('today')
   const [date, setDate] = useState(isoDate())
   const [sheet, setSheet] = useState<Open | null>(null)
   const [editing, setEditing] = useState(false)
@@ -276,6 +287,15 @@ export default function App() {
     document.addEventListener('visibilitychange', f)
     return () => document.removeEventListener('visibilitychange', f)
   }, [])
+  // Pas : relus au démarrage et à chaque retour dans l'app.
+  const auto = !!d?.autoSteps
+  useEffect(() => {
+    if (!auto || !canCountSteps()) return
+    const f = () => { if (!document.hidden) readSteps().then((s) => update((x) => ({ ...x, steps: { ...x.steps, ...s } }))).catch(() => {}) }
+    f()
+    document.addEventListener('visibilitychange', f)
+    return () => document.removeEventListener('visibilitychange', f)
+  }, [auto])
   useEffect(() => { scrollTo(0, 0) }, [tab])
   // Bouton retour Android : ferme la fenêtre, revient au journal, puis quitte.
   const back = useRef(() => {})
@@ -310,11 +330,13 @@ export default function App() {
       {error && <p className="err top" role="alert">{error}</p>}
       {tab === 'today' && <Today {...{ d, update, date, setDate }} open={setSheet} />}
       {tab === 'kitchen' && <Kitchen {...{ d, update }} left={() => { const g = planFor(d, isoDate()), t = sum(d.meals.filter((m) => m.date === isoDate()).flatMap((m) => m.items)); return { kcal: Math.max(0, g.kcal - t.kcal), protein: Math.max(0, Math.round(g.protein - t.protein)) } }} open={setSheet} />}
+      {tab === 'move' && <Moving {...{ d, update }} open={setSheet} />}
       {tab === 'progress' && <Progress {...{ d, update }} open={setSheet} />}
       {tab === 'me' && <Settings d={d} onEdit={() => setEditing(true)} open={setSheet} />}
       <nav className="tabs" aria-label="Menu">
         <button aria-current={tab === 'today' ? 'page' : undefined} onClick={() => { setTab('today'); setDate(isoDate()) }}>Journal</button>
         <button aria-current={tab === 'kitchen' ? 'page' : undefined} onClick={() => setTab('kitchen')}>Cuisine</button>
+        <button aria-current={tab === 'move' ? 'page' : undefined} onClick={() => { setTab('move'); setDate(isoDate()) }}>Bouger</button>
         <button aria-current={tab === 'progress' ? 'page' : undefined} onClick={() => setTab('progress')}>Progrès</button>
         <button aria-current={tab === 'me' ? 'page' : undefined} onClick={() => setTab('me')}>Profil</button>
         <button className="fab" aria-label="Ajouter" onClick={() => { if (tab !== 'today') setDate(isoDate()); setSheet({ k: 'add' }) }}>+</button>
@@ -326,6 +348,7 @@ export default function App() {
             <button className="tile" onClick={() => openMeal()}><span aria-hidden="true">🎙️</span>Décrire</button>
             <PhotoButton className="tile" onPhoto={openMeal}><span aria-hidden="true">🖼️</span>Galerie</PhotoButton>
             <button className="tile" onClick={() => openMeal(undefined, true)}><span aria-hidden="true">✏️</span>À la main</button>
+            <button className="tile" onClick={() => setSheet({ k: 'move' })}><span aria-hidden="true">👟</span>Activité</button>
             <button className="tile" onClick={() => setSheet({ k: 'weight' })}><span aria-hidden="true">⚖️</span>Pesée</button>
             {p.pumps && p.feeding !== 'non' && <button className="tile" onClick={() => setSheet({ k: 'pump' })}><span aria-hidden="true">🥛</span>Lait tiré</button>}
           </div>
@@ -338,6 +361,9 @@ export default function App() {
       {sheet?.k === 'recipe' && <RecipeSheet recipe={sheet.recipe} d={d} update={update} onClose={close} onEaten={() => { close(); setTab('today'); setDate(isoDate()) }} />}
       {sheet?.k === 'weight' && <WeightSheet {...{ d, update }} onClose={close} />}
       {sheet?.k === 'pump' && <PumpSheet feeding={p.feeding} date={date} update={update} onClose={close} />}
+      {sheet?.k === 'move' && <MoveSheet d={d} date={date} update={update} onClose={close} />}
+      {sheet?.k === 'steps' && <StepsSheet d={d} date={date} update={update} onClose={close} />}
+      {sheet?.k === 'program' && <ProgramSheet d={d} update={update} onClose={close} />}
       {sheet?.k === 'feeding' && <FeedingSheet p={p} update={update} onClose={close} />}
     </>
   )

@@ -22,6 +22,7 @@ export interface Profile {
   activity: Activity
   obstacles: string[]
   pace: Pace
+  move?: MovePlan
   targetDate?: string
   diet: string[]
   allergies: string
@@ -43,6 +44,10 @@ export interface Recipe {
   per: { grams: number; kcal: number; protein: number; carbs: number; fat: number }
   ai: boolean
 }
+/** Séance pratiquée. */
+export interface Move { id: string; date: string; kind: string; minutes: number }
+/** Programme de la semaine. */
+export interface MovePlan { kind: string; minutes: number; days: number; steps: number }
 export interface Buy { id: string; name: string; qty: string; done: boolean }
 
 export interface Data {
@@ -56,5 +61,9 @@ export interface Data {
   ideas: Recipe[]
   saved: Recipe[]
   shopping: Buy[]
+  moves: Move[]
+  steps: Record<string, number>
+  /** Pas lus dans Santé Connect. */
+  autoSteps: boolean
 }
-export const EMPTY: Data = { profile: null, meals: [], weights: [], water: {}, pumps: [], fridge: [], ideas: [], saved: [], shopping: [] }
+export const EMPTY: Data = { profile: null, meals: [], weights: [], water: {}, pumps: [], fridge: [], ideas: [], saved: [], shopping: [], moves: [], steps: {}, autoSteps: false }

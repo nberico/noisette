@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { addDays, bmi, isoDate, minTarget, type Plan, plan } from './nutrition'
+import { Caution, MoveAdvice, PRESETS, presetOf } from './Moving'
 import type { Profile } from './types'
 import { dayMonthYear, monthYear, nf, Num, Pet } from './ui'
 
@@ -40,10 +41,10 @@ const inMonths = (n: number) => {
 }
 
 function DateAdvice({ r, onUse }: { r: Plan; onUse: (d: string) => void }) {
-  if (!r.late) return <p className="tip" role="status">C'est jouable : environ {nf(r.needed)} kcal de moins par jour{r.recovery && ', une fois les 8 semaines passées'}. Je recalcule à chaque pesée.</p>
+  if (!r.late) return <p className="tip" role="status">C'est jouable : un effort d'environ {nf(r.needed)} kcal par jour{r.planned > 0 && ', repas et activité ensemble'}{r.recovery && ', une fois les 8 semaines passées'}. Je recalcule à chaque pesée.</p>
   return (
     <div className="tip" role="status">
-      <p>{r.needed ? `Il faudrait ${nf(r.needed)} kcal de moins par jour : c'est trop.` : 'Cette date tombe pendant ta récupération.'}{r.eta ? ` En douceur, ce serait plutôt vers le ${dayMonthYear(r.eta)}.` : " Pour l'instant, je ne peux pas proposer de déficit sans descendre trop bas."}</p>
+      <p>{r.needed ? `Il faudrait un effort de ${nf(r.needed)} kcal par jour : c'est trop${r.gap >= 10 ? ' avec ce programme' : ''}.` : 'Cette date tombe pendant ta récupération.'}{r.eta ? ` Sans rien changer, ce serait vers le ${dayMonthYear(r.eta)}.` : " Pour l'instant, je ne peux pas proposer de déficit sans descendre trop bas."}</p>
       {r.eta && <button className="link" onClick={() => onUse(r.eta!)}>Prendre cette date</button>}
     </div>
   )
@@ -81,14 +82,18 @@ export default function Onboarding({ initial, onDone, onCancel }: { initial?: Pr
     ...(p.feeding === 'partiel' ? [{ q: 'Combien de tétées par jour ?', h: 'Au sein, en moyenne.', body: <Num key="f" label="Tétées" unit="par jour" min={0} max={12} value={p.feeds} onChange={(feeds) => up({ feeds })} /> }] : []),
     ...(p.feeding === 'exclusif' || p.feeding === 'partiel' ? [{ q: 'Tu tires aussi ton lait ?', body: <Choices value={p.pumps ? 'oui' : 'non'} onPick={(v) => up({ pumps: v === 'oui' })}
       opts={[{ v: 'oui', t: 'Oui', s: 'Je noterai les quantités', e: '🥛' }, { v: 'non', t: 'Non', e: '🙅' }]} /> }] : []),
-    { q: 'Tes journées, plutôt…', body: <Choices value={p.activity} onPick={(activity) => up({ activity })} opts={[
+    { q: 'Tes journées, plutôt…', h: 'Sans compter le sport : tu le noteras à part.', body: <Choices value={p.activity} onPick={(activity) => up({ activity })} opts={[
       { v: 'calme', t: 'Calmes', s: 'Surtout assise ou allongée', e: '🛋️' },
       { v: 'leger', t: 'Un peu actives', s: 'Maison, poussette, petites marches', e: '🚶‍♀️' },
-      { v: 'actif', t: 'Actives', s: 'Sport 3 à 5 fois par semaine', e: '🏃‍♀️' },
-      { v: 'tres', t: 'Très actives', s: 'Sport presque tous les jours', e: '🔥' }]} /> },
+      { v: 'actif', t: 'Actives', s: 'Debout ou en mouvement une bonne partie du temps', e: '🏃‍♀️' },
+      { v: 'tres', t: 'Très actives', s: 'Travail physique ou toujours en mouvement', e: '🔥' }]} /> },
     { q: "Qu'est-ce qui complique les choses ?", h: 'Plusieurs réponses possibles.', body: <Choices value={p.obstacles} onPick={(v) => up({ obstacles: toggle(p.obstacles, v) })} opts={[
       { v: 'temps', t: 'Pas le temps de cuisiner', e: '⏱️' }, { v: 'fatigue', t: 'La fatigue', e: '😴' },
       { v: 'grignotage', t: 'Le grignotage', e: '🍪' }, { v: 'idees', t: "Le manque d'idées", e: '💡' }]} /> },
+    { q: 'Tu veux bouger aussi ?', h: "Bouger t'aide à avancer sans manger moins. Tu pourras tout ajuster ensuite.", body: <>
+      <Choices value={presetOf(p.move)} onPick={(v) => up({ move: v === 'perso' ? p.move : PRESETS.find((x) => x.v === v)!.m })}
+        opts={presetOf(p.move) === 'perso' ? [...PRESETS, { v: 'perso', t: 'Mon programme actuel', s: 'Réglé dans Bouger', e: '⭐' }] : PRESETS} />
+      {p.move && <Caution p={p} />}</> },
     ...(p.goal === 'perdre' ? [
       { q: 'On avance comment ?', h: `Objectif : ${nf(p.target, 1)} kg.`, body: <Choices value={p.pace === 'date' ? 'date' : 'rythme'}
         onPick={(v) => up(v === 'date' ? { pace: 'date', targetDate: p.targetDate ?? inMonths(6) } : { pace: p.pace === 'date' ? 'doux' : p.pace })} opts={[
@@ -99,6 +104,7 @@ export default function Onboarding({ initial, onDone, onCancel }: { initial?: Pr
             <input className="big" type="date" aria-label="Date cible" min={addDays(isoDate(), 1)} value={p.targetDate ?? ''} onChange={(e) => up({ targetDate: e.target.value })} />
             <div className="btns">{[3, 6, 9, 12].map((m) => <button key={m} aria-pressed={p.targetDate === inMonths(m)} onClick={() => up({ targetDate: inMonths(m) })}>{m === 12 ? '1 an' : `${m} mois`}</button>)}</div>
             {p.targetDate && p.targetDate > isoDate() && <DateAdvice r={r} onUse={(targetDate) => up({ targetDate })} />}
+            {r.late && r.gap >= 10 && <MoveAdvice p={p} r={r} kg={p.weight} />}
           </> }
         : { q: 'À quel rythme ?', body: <Choices value={p.pace} onPick={(pace) => up({ pace })} opts={(['doux', 'modere', 'maintien'] as const).map((pace) => {
             const x = plan({ ...p, pace }, p.weight, [])
@@ -123,6 +129,7 @@ export default function Onboarding({ initial, onDone, onCancel }: { initial?: Pr
           <div><dt>Dépense estimée</dt><dd>{nf(r.maintenance - r.milk)} kcal</dd></div>
           {r.milk > 0 && <div><dt>Allaitement</dt><dd>+ {nf(r.milk)} kcal</dd></div>}
           {r.deficit >= 10 && <div><dt>Déficit</dt><dd>− {nf(r.deficit)} kcal</dd></div>}
+          {r.planned > 0 && <div><dt>En bougeant</dt><dd>environ {nf(r.planned)} kcal</dd></div>}
           <div><dt>Eau</dt><dd>{nf(r.waterMl / 1000, 1)} L</dd></div>
         </dl>
         {r.eta && <p>{nf(p.target, 1)} kg vers le <b>{dayMonthYear(r.eta)}</b>, soit environ {nf(r.weeklyKg * 1000)} g par semaine. C'est une estimation : souvent, c'est plus long.</p>}

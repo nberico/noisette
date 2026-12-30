@@ -98,3 +98,6 @@ main > h1 { margin:6px 4px 16px }
 .done label { text-decoration:line-through; color:var(--mute) } .check small { color:var(--mute) }
 .tabs button:not(.fab) { font-size:.95rem; padding:0 2px }
 details { border-top:1px solid var(--soft) } summary { min-height:48px; display:flex; align-items:center; font-weight:700; color:var(--green); cursor:pointer } summary::after { content:"›"; margin-left:auto; font-size:1.3rem } details[open] summary::after { transform:rotate(90deg) } details p { margin:0 0 10px }
+.col.short { height:70px } .plain li b + .x { margin-left:4px } .card > .bar { margin:10px 0 }
+.tabs { gap:2px; padding-left:8px; padding-right:10px } .tabs button:not(.fab) { font-size:.84rem; padding:0; min-width:0 } .fab { flex:none; width:56px; height:56px }
+.plain li b { white-space:nowrap }
