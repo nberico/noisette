@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { z } from 'zod'
-import { get } from './store'
+import { get, set } from './store'
 import type { Want } from './recipes'
 import type { Food, Profile, Recipe } from './types'
 
@@ -49,6 +49,37 @@ const DEMO: Analysis = {
   question: '',
 }
 
+/** Tarif de Sonnet 5.6, en dollars par million de jetons. */
+const PRICE = { in: 2, out: 10 }
+export interface Spent { month: string; n: number; usd: number }
+const month = () => new Date().toISOString().slice(0, 7)
+export async function spent(): Promise<Spent> {
+  const s = await get<Spent>('spent')
+  return s?.month === month() ? s : { month: month(), n: 0, usd: 0 }
+}
+async function count(u: { input_tokens: number; output_tokens: number }) {
+  const s = await spent()
+  await set('spent', { ...s, n: s.n + 1, usd: s.usd + (u.input_tokens * PRICE.in + u.output_tokens * PRICE.out) / 1e6 })
+}
+
+function explain(e: unknown): Error {
+  if (e instanceof Anthropic.AuthenticationError) return new Error('Clé API refusée. Vérifie-la dans Profil.')
+  if (e instanceof Anthropic.RateLimitError) return new Error('Trop de demandes. Réessaie dans une minute.')
+  if (e instanceof Anthropic.APIConnectionError) return new Error('Pas de connexion.')
+  if (e instanceof Anthropic.APIError && /credit balance/i.test(e.message)) return new Error("Plus de crédit API sur ce compte. Vérifie que les crédits du forfait sont bien reliés à l'organisation de la clé.")
+  if (e instanceof Anthropic.APIError && e.status) return new Error(`Service indisponible (${e.status}). Réessaie plus tard.`)
+  return new Error('Réponse incomplète. Réessaie.')
+}
+
+/** Petit appel réel : vérifie la clé, le modèle et le crédit. */
+export async function testKey(apiKey: string): Promise<void> {
+  try {
+    const r = await new Anthropic({ apiKey, dangerouslyAllowBrowser: true, timeout: 30_000, maxRetries: 1 }).messages.create({
+      model: MODEL, max_tokens: 200, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'Réponds : ok' }] })
+    await count(r.usage)
+  } catch (e) { throw explain(e) }
+}
+
 async function ask<T extends z.ZodType>(apiKey: string, schema: T, system: string, content: Anthropic.ContentBlockParam[]): Promise<z.infer<T>> {
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, timeout: 90_000, maxRetries: 1 })
   try {
@@ -59,14 +90,11 @@ async function ask<T extends z.ZodType>(apiKey: string, schema: T, system: strin
       output_config: { effort: 'low', format: zodOutputFormat(schema) },
       messages: [{ role: 'user', content }],
     })
+    await count(r.usage).catch(() => {})
     if (r.stop_reason !== 'end_turn' || !r.parsed_output) throw new Error('incomplete')
     return r.parsed_output as z.infer<T>
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new Error('Clé API refusée. Vérifie-la dans Profil.')
-    if (e instanceof Anthropic.RateLimitError) throw new Error('Trop de demandes. Réessaie dans une minute.')
-    if (e instanceof Anthropic.APIConnectionError) throw new Error('Pas de connexion.')
-    if (e instanceof Anthropic.APIError) throw new Error(`Service indisponible (${e.status ?? '?'}). Vérifie aussi le crédit API.`)
-    throw new Error('Réponse incomplète. Réessaie.')
+    throw explain(e)
   }
 }
 

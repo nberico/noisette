@@ -23,6 +23,12 @@ export interface Profile {
   obstacles: string[]
   pace: Pace
   move?: MovePlan
+  /** Correction de la dépense apprise de ses pesées, en kcal par jour. */
+  adjust?: number
+  /** Minimum conseillé par sa sage-femme : ne peut que relever celui de l'app. */
+  minKcal?: number
+  /** Jeûne de nuit, après sevrage : durée et heure du premier repas. */
+  fast?: { hours: number; start: number }
   targetDate?: string
   diet: string[]
   allergies: string
@@ -69,5 +75,9 @@ export interface Data {
   /** Séances importées puis supprimées : ne pas les remettre. */
   ignored: string[]
   remind: Remind
+  /** Activité et allaitement en cours, et depuis quand. */
+  sig: string
+  since: string
+  adjustedOn: string
 }
-export const EMPTY: Data = { profile: null, meals: [], weights: [], water: {}, pumps: [], fridge: [], ideas: [], saved: [], shopping: [], moves: [], steps: {}, autoSteps: false, ignored: [], remind: { water: false, meals: false, weigh: false } }
+export const EMPTY: Data = { profile: null, meals: [], weights: [], water: {}, pumps: [], fridge: [], ideas: [], saved: [], shopping: [], moves: [], steps: {}, autoSteps: false, ignored: [], remind: { water: false, meals: false, weigh: false }, sig: '', since: '', adjustedOn: '' }

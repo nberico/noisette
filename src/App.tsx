@@ -8,11 +8,13 @@ import { installApk, newApk } from './apk'
 import { canCountSteps, mergeHealth, readHealth } from './health'
 import { applyReminders, canRemind } from './remind'
 import { canScan } from './scan'
-import { dayKcal, sport, walkMinutes } from './move'
+import { spent, type Spent, testKey } from './ai'
+import { canFast, fastNow, planFor, review, signature, tuning } from './coach'
+import { sport, walkMinutes } from './move'
 import { checkUpdate, type Release, VERSION } from './update'
 import Onboarding, { Choices, FEEDING } from './Onboarding'
 import { shareBackup } from './device'
-import { addDays, isoDate, latestWeight, losingFast, plan, sum } from './nutrition'
+import { addDays, isoDate, latestWeight, losingFast, sum } from './nutrition'
 import { del, exportAll, get, importAll, savePhoto, set, useData } from './store'
 import { type Data, type Meal, type Profile, type Recipe, SLOTS } from './types'
 import { dayMonthYear, longDate, nf, Num, Pet, Photo, PhotoButton, Sheet } from './ui'
@@ -24,10 +26,7 @@ export type Open =
   | { k: 'add' } | { k: 'weight' } | { k: 'pump' } | { k: 'feeding' }
   | { k: 'meal'; photo?: string; meal?: Meal; manual?: boolean; scan?: boolean }
 
-export const planFor = (d: Data, date: string) => {
-  const p = d.profile!, kg = latestWeight(d.weights.filter((w) => w.date <= date), p.weight)
-  return plan(p, kg, d.pumps.filter((x) => x.date === date), date, dayKcal(d.moves.filter((m) => m.date === date), d.steps[date] ?? 0, kg, p.activity))
-}
+export { planFor }
 
 function message(p: Profile, eaten: number, target: number, meals: number, water: number, waterGoal: number, today: boolean) {
   const say = (douce: string, drole: string, directe: string) => ({ douce, drole, directe })[p.tone]
@@ -75,6 +74,7 @@ function Today({ d, update, date, setDate, open }: { d: Data; update: Update; da
           ))}
         </div>
       </section>
+      {date === today && p.fast && canFast(d) && (() => { const f = fastNow(p.fast); return <p className="card" role="status">{f.eating ? <>🍽️ Repas possibles jusqu'à <b>{f.at} h</b></> : <>🌙 Pause jusqu'à <b>{f.at} h</b>. Si tu as très faim ou la tête qui tourne, mange.</>}</p> })()}
       <section className="card water">
         <div><h2>Eau</h2><p><b>{nf(water / 1000, 2)}</b> / {nf(g.waterMl / 1000, 1)} L</p></div>
         <div className="bar w"><i style={{ width: Math.min(100, (water / g.waterMl) * 100) + '%' }} /></div>
@@ -138,6 +138,65 @@ function Reminders({ d, update }: { d: Data; update: Update }) {
   )
 }
 
+function Week({ d }: { d: Data }) {
+  const r = review(d)
+  return (
+    <section className="card">
+      <h2>Bilan de la semaine</h2>
+      {r.logged >= 3 && <ul className="plain">
+        <li>Repas<b>{nf(r.kcal)} / {nf(r.goal)} kcal</b></li>
+        <li>Protéines<b>{nf(r.protein)} / {nf(r.proteinGoal)} g</b></li>
+        {r.water > 0 && <li>Eau<b>{nf(r.water / 1000, 1)} L par jour noté</b></li>}
+        <li>Activité<b>{nf(r.minutes)} min</b></li>
+      </ul>}
+      {r.tips.map((t) => <p className="tip" key={t}>{t}</p>)}
+    </section>
+  )
+}
+
+function Tune({ d, update }: { d: Data; update: Update }) {
+  const t = tuning(d)
+  if (!t || d.profile!.goal !== 'perdre') return null
+  if ('need' in t) return <p className="mute">{t.need}</p>
+  return (
+    <div>
+      <p className="tip">D'après tes pesées, {Math.abs(t.real) < 0.05 ? 'ton poids est stable' : `tu ${t.real < 0 ? 'perds' : 'prends'} ${nf(Math.abs(t.real) * 1000)} g par semaine`}. Je propose <b>{nf(t.after)} kcal</b> au lieu de {nf(t.before)}.{t.after < t.before && " Si tu as oublié de noter des repas, garde l'objectif actuel."}</p>
+      <div className="btns">
+        <button onClick={() => update((x) => ({ ...x, adjustedOn: isoDate(), profile: { ...x.profile!, adjust: t.adjust } }))}>Ajuster</button>
+        <button onClick={() => update((x) => ({ ...x, adjustedOn: isoDate() }))}>Garder l'actuel</button>
+      </div>
+    </div>
+  )
+}
+
+function Midwife({ p, update }: { p: Profile; update: Update }) {
+  const put = (minKcal?: number) => update((x) => ({ ...x, profile: { ...x.profile!, minKcal } }))
+  return (
+    <section className="card">
+      <h2>Avis de ma sage-femme</h2>
+      <label className="check"><input type="checkbox" checked={!!p.minKcal} onChange={(e) => put(e.target.checked ? 2000 : undefined)} />Elle m'a donné un minimum à manger</label>
+      {!!p.minKcal && <Num label="Minimum par jour" unit="kcal" value={p.minKcal} step={50} min={1400} max={3500} onChange={put} />}
+    </section>
+  )
+}
+
+function Fast({ d, update }: { d: Data; update: Update }) {
+  if (!canFast(d)) return null
+  const f = d.profile!.fast
+  const put = (fast: Profile['fast']) => update((x) => ({ ...x, profile: { ...x.profile!, fast } }))
+  return (
+    <section className="card">
+      <h2>Jeûne de nuit</h2>
+      <p className="mute">Facultatif. Ton objectif de calories ne change pas. À éviter en cas de grossesse, de diabète ou de trouble alimentaire, même ancien.</p>
+      <label className="check"><input type="checkbox" checked={!!f} onChange={() => (f ? put(undefined) : confirm('Ta sage-femme ou ton médecin est d\'accord ?') && put({ hours: 12, start: 8 }))} />Suivre un jeûne de nuit</label>
+      {f && <>
+        <div className="seg" role="group" aria-label="Durée">{[12, 14].map((h) => <button key={h} aria-pressed={f.hours === h} onClick={() => put({ ...f, hours: h })}>{h} h</button>)}</div>
+        <Num label="Premier repas" unit="h" value={f.start} min={6} max={12} onChange={(start) => put({ ...f, start: Math.round(start) })} />
+      </>}
+    </section>
+  )
+}
+
 function Goal({ d }: { d: Data }) {
   const p = d.profile!
   const g = planFor(d, isoDate())
@@ -179,7 +238,9 @@ function Progress({ d, update, open }: { d: Data; update: Update; open: (o: Open
           {ws.map((w) => <circle key={w.date} cx={x(w.date)} cy={y(w.kg)} r="4.5"><title>{longDate(w.date)} : {nf(w.kg, 1)} kg</title></circle>)}
         </svg>
         <Goal d={d} />
+        <Tune {...{ d, update }} />
       </section>
+      <Week d={d} />
       <section className="card">
         <h2>7 derniers jours</h2>
         <div className="week" role="img" aria-label={days.map((z) => `${longDate(z.date)} : ${nf(z.kcal)} kcal`).join(', ')}>
@@ -203,9 +264,16 @@ function Settings({ d, update, onEdit, open }: { d: Data; update: Update; onEdit
   const p = d.profile!
   const [key, setKey] = useState('')
   const [saved, setSaved] = useState(false)
+  const [test, setTest] = useState('')
+  const [cost, setCost] = useState<Spent | null>(null)
+  const tryKey = async () => {
+    setTest('Je teste…')
+    try { await testKey((await get<string>('apiKey'))!); setTest('Tout marche : tes vrais plats seront analysés.') } catch (e) { setTest((e as Error).message) }
+    setCost(await spent())
+  }
   const [upd, setUpd] = useState('')
   const [msg, setMsg] = useState('')
-  useEffect(() => { get<string>('apiKey').then((k) => setSaved(!!k)) }, [])
+  useEffect(() => { get<string>('apiKey').then((k) => setSaved(!!k)); spent().then(setCost) }, [])
   const g = planFor(d, isoDate())
   return (
     <main>
@@ -213,18 +281,22 @@ function Settings({ d, update, onEdit, open }: { d: Data; update: Update; onEdit
       <section className="card">
         <h2>Mon plan</h2>
         <p className="huge">{nf(g.kcal)}<small> kcal aujourd'hui</small></p>
-        <p className="mute">Dépense {nf(g.maintenance - g.milk)} + lait {nf(g.milk)} − déficit {nf(g.deficit)}{g.eatBack > 0 && ` + activité ${nf(g.eatBack)}`}</p>
+        <p className="mute">Dépense {nf(g.maintenance - g.milk)} + lait {nf(g.milk)} − déficit {nf(g.deficit)}{g.eatBack > 0 && ` + activité ${nf(g.eatBack)}`}{!!p.adjust && `. Dépense ajustée de ${p.adjust > 0 ? '+' : '−'}${nf(Math.abs(p.adjust))} selon tes pesées`}</p>
         <Goal d={d} />
         <button className="cta soft" onClick={onEdit}>Modifier mon profil</button>
       </section>
       <button className="card meal" onClick={() => open({ k: 'feeding' })}><span><small>Allaitement</small><b>{FEEDING.find((f) => f.v === p.feeding)!.t}{p.feeding === 'partiel' && ` : ${nf(p.feeds)} par jour`}{p.pumps && ' + tirages'}</b></span><strong>›</strong></button>
+      <Midwife p={p} update={update} />
+      <Fast d={d} update={update} />
       <Reminders d={d} update={update} />
       <section className="card">
         <h2>Analyse par IA</h2>
         <p className="mute">{saved ? 'Clé enregistrée sur ce téléphone.' : 'Sans clé, les analyses sont fictives.'} Les photos de repas et tes précisions sont envoyées à Anthropic. Tes photos de progression ne le sont jamais.</p>
         <input className="field" type="password" autoComplete="off" aria-label="Clé API Claude" placeholder="Clé API Claude" value={key} onChange={(e) => setKey(e.target.value)} />
-        <div className="btns"><button disabled={!key.trim()} onClick={async () => { await set('apiKey', key.trim()); setKey(''); setSaved(true) }}>Enregistrer</button>
-          {saved && <button onClick={async () => { await del('apiKey'); setSaved(false) }}>Retirer la clé</button>}</div>
+        <div className="btns"><button disabled={!key.trim()} onClick={async () => { await set('apiKey', key.trim()); setKey(''); setSaved(true); await tryKey() }}>Enregistrer</button>
+          {saved && <><button onClick={tryKey}>Tester</button><button onClick={async () => { await del('apiKey'); setSaved(false); setTest('') }}>Retirer la clé</button></>}</div>
+        {test && <p role="status">{test}</p>}
+        {!!cost?.n && <p className="mute">Ce mois-ci : {nf(cost.n)} appel{cost.n > 1 ? 's' : ''}, environ {nf(cost.usd, 2)} $.</p>}
       </section>
       <section className="card">
         <h2>Version {VERSION}</h2>
@@ -336,6 +408,11 @@ export default function App() {
     document.addEventListener('visibilitychange', f)
     return () => document.removeEventListener('visibilitychange', f)
   }, [auto])
+  // Activité ou allaitement modifiés : la correction apprise repart de zéro.
+  const sig = d?.profile ? signature(d.profile) : ''
+  useEffect(() => {
+    if (sig && d!.sig !== sig) update((x) => (x.sig ? { ...x, sig, since: isoDate(), adjustedOn: '', profile: { ...x.profile!, adjust: 0 } } : { ...x, sig }))
+  }, [sig])
   useEffect(() => { scrollTo(0, 0) }, [tab])
   // Bouton retour Android : ferme la fenêtre, revient au journal, puis quitte.
   const back = useRef(() => {})

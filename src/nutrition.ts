@@ -78,7 +78,7 @@ export interface Plan {
 
 export function plan(p: Profile, kg: number, pumps: Pump[], today = isoDate(), active = 0): Plan {
   const bmr = 10 * kg + 6.25 * p.height - 5 * p.age - 161 // Mifflin-St Jeor, femme
-  const base = bmr * ACTIVITY[p.activity]
+  const base = bmr * ACTIVITY[p.activity] + (p.adjust ?? 0)
   const milk = milkKcal(p, pumps, today)
   const maintenance = base + milk
   const feeding = p.feeding !== 'non'
@@ -94,7 +94,7 @@ export function plan(p: Profile, kg: number, pumps: Pump[], today = isoDate(), a
   const pace = { maintien: 0, doux: 150, modere: max, date: daysLeft > 0 ? Math.min(Math.max(0, needed - planned), max) : 150 }[p.pace]
   const wanted = toLose ? pace : 0
   const asked = recovery ? 0 : wanted
-  const floor = Math.min(feeding ? FLOOR_FEEDING : FLOOR, maintenance)
+  const floor = Math.min(Math.max(feeding ? FLOOR_FEEDING : FLOOR, p.minKcal ?? 0), maintenance)
   const meals = Math.round(Math.max(maintenance - asked, floor) / 10) * 10
   const deficit = Math.max(0, Math.round(maintenance - meals))
   const losing = toLose > 0 && p.pace !== 'maintien'
