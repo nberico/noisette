@@ -2,16 +2,16 @@ import { App as Native } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { useEffect, useRef, useState } from 'react'
 import { FoodPicker, Kitchen, RecipeSheet } from './Kitchen'
-import MealEditor from './MealEditor'
+import MealEditor, { slotNow } from './MealEditor'
 import { Moving, MoveSheet, ProgramSheet, StepsSheet } from './Moving'
 import { installApk, newApk } from './apk'
 import { canCountSteps, mergeHealth, readHealth } from './health'
 import { applyReminders, canRemind } from './remind'
 import { canScan } from './scan'
 import { spent, type Spent, testKey } from './ai'
-import { canFast, fastNow, planFor, review, signature, tuning } from './coach'
+import { canFast, fastNow, needsBackup, planFor, review, signature, tuning, usual } from './coach'
 import { sport, walkMinutes } from './move'
-import { checkUpdate, type Release, VERSION } from './update'
+import { applyUpdate, type Check, checkUpdate, type Release, VERSION } from './update'
 import Onboarding, { Choices, FEEDING } from './Onboarding'
 import { shareBackup } from './device'
 import { addDays, isoDate, latestWeight, losingFast, sum } from './nutrition'
@@ -58,7 +58,7 @@ function Today({ d, update, date, setDate, open }: { d: Data; update: Update; da
         <h1>{date === today ? "Aujourd'hui" : longDate(date)}</h1>
         <button className="round" aria-label="Jour suivant" disabled={date >= today} onClick={() => setDate(addDays(date, 1))}>›</button>
       </nav>
-      {date === today && <ApkCard />}
+      {date === today && <><UpdateCard /><ApkCard /><BackupCard {...{ d, update }} /></>}
       <section className="hero">
         <div className="ring">
           <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -100,6 +100,54 @@ function Today({ d, update, date, setDate, open }: { d: Data; update: Update; da
         </button>
       ))}
     </main>
+  )
+}
+
+function UpdateButton({ r }: { r: NonNullable<Check['ready']> }) {
+  const [msg, setMsg] = useState('')
+  return (
+    <>
+      <button className="cta" onClick={() => applyUpdate(r.id).catch(() => setMsg("Ferme puis rouvre l'app pour l'appliquer."))}>Mettre à jour</button>
+      {msg && <p role="status">{msg}</p>}
+    </>
+  )
+}
+
+/** Cherche au démarrage, puis au retour dans l'app, au plus toutes les 30 minutes. */
+function UpdateCard() {
+  const [r, setR] = useState<Check['ready']>()
+  useEffect(() => {
+    let last = 0
+    const f = () => {
+      if (document.hidden || Date.now() - last < 30 * 60_000) return
+      last = Date.now()
+      checkUpdate().then((x) => setR(x.ready), () => { last = 0 })
+    }
+    f()
+    document.addEventListener('visibilitychange', f)
+    return () => document.removeEventListener('visibilitychange', f)
+  }, [])
+  if (!r) return null
+  return (
+    <section className="card">
+      <h2>Nouvelle version prête</h2>
+      <p className="mute">Version {r.version}. L'app redémarre en quelques secondes, tes données restent.</p>
+      <UpdateButton r={r} />
+    </section>
+  )
+}
+
+function BackupCard({ d, update }: { d: Data; update: Update }) {
+  const [err, setErr] = useState('')
+  if (!needsBackup(d)) return null
+  const done = () => update((x) => ({ ...x, backedUp: isoDate() }))
+  return (
+    <section className="card">
+      <h2>Mettre ton carnet à l'abri ?</h2>
+      <p className="mute">Tout est seulement sur ce téléphone. Envoie une copie sur ton Drive ou par e-mail. Elle contient tes photos et ton suivi.</p>
+      <div className="btns"><button onClick={async () => { try { await shareBackup(await exportAll(), `noisette-${isoDate()}.json`); done() } catch { setErr('Sauvegarde annulée ou impossible.') } }}>Sauvegarder</button><button onClick={done}>Plus tard</button></div>
+      {err && <p className="err" role="alert">{err}</p>}
+    </section>
   )
 }
 
@@ -271,7 +319,7 @@ function Settings({ d, update, onEdit, open }: { d: Data; update: Update; onEdit
     try { await testKey((await get<string>('apiKey'))!); setTest('Tout marche : tes vrais plats seront analysés.') } catch (e) { setTest((e as Error).message) }
     setCost(await spent())
   }
-  const [upd, setUpd] = useState('')
+  const [upd, setUpd] = useState<Check>()
   const [msg, setMsg] = useState('')
   useEffect(() => { get<string>('apiKey').then((k) => setSaved(!!k)); spent().then(setCost) }, [])
   const g = planFor(d, isoDate())
@@ -300,8 +348,9 @@ function Settings({ d, update, onEdit, open }: { d: Data; update: Update; onEdit
       </section>
       <section className="card">
         <h2>Version {VERSION}</h2>
-        <div className="btns"><button onClick={async () => { setUpd('Je regarde…'); try { setUpd(await checkUpdate()) } catch (e) { setUpd((e as Error).message) } }}>Chercher une mise à jour</button></div>
-        {upd && <p role="status">{upd}</p>}
+        <div className="btns"><button onClick={async () => { setUpd({ msg: 'Je regarde…' }); try { setUpd(await checkUpdate()) } catch (e) { setUpd({ msg: (e as Error).message }) } }}>Chercher une mise à jour</button></div>
+        {upd && <p role="status">{upd.msg}</p>}
+        {upd?.ready && <UpdateButton r={upd.ready} />}
       </section>
       <section className="card">
         <h2>Repères</h2>
@@ -322,7 +371,7 @@ function Settings({ d, update, onEdit, open }: { d: Data; update: Update; onEdit
         <h2>Sauvegarde</h2>
         <p className="mute">Tout est sur ce téléphone. Exporte de temps en temps : désinstaller l'app efface tout. Le fichier contient tes photos.</p>
         <div className="btns">
-          <button onClick={async () => { try { await shareBackup(await exportAll(), `noisette-${isoDate()}.json`) } catch { setMsg('Export annulé ou impossible.') } }}>Exporter</button>
+          <button onClick={async () => { try { await shareBackup(await exportAll(), `noisette-${isoDate()}.json`); update((x) => ({ ...x, backedUp: isoDate() })) } catch { setMsg('Export annulé ou impossible.') } }}>Exporter</button>
           <label className="btn">Importer<input className="sr" type="file" accept="application/json,.json" onChange={async (e) => {
             const f = e.target.files?.[0]
             e.target.value = ''
@@ -470,6 +519,11 @@ export default function App() {
             <button className="tile" onClick={() => setSheet({ k: 'weight' })}><span aria-hidden="true">⚖️</span>Pesée</button>
             {p.pumps && p.feeding !== 'non' && <button className="tile" onClick={() => setSheet({ k: 'pump' })}><span aria-hidden="true">🥛</span>Lait tiré</button>}
           </div>
+          {!!usual(d.meals).length && <><h3>Refaire un repas</h3><ul className="plain">{usual(d.meals).map((m) => (
+            <li key={m.id}>{m.title}<b>{nf(sum(m.items).kcal)} kcal</b><button className="btn" aria-label={`Ajouter ${m.title}`} onClick={() => {
+              update((x) => ({ ...x, meals: [...x.meals, { id: crypto.randomUUID(), date, slot: slotNow(), title: m.title, items: m.items }] })); close(); setTab('today')
+            }}>+</button></li>
+          ))}</ul></>}
         </Sheet>
       )}
       {sheet?.k === 'meal' && <MealEditor profile={p} date={sheet.meal?.date ?? date} photo={sheet.photo} meal={sheet.meal} manual={sheet.manual} scan={sheet.scan} onClose={close}

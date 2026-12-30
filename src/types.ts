@@ -79,5 +79,7 @@ export interface Data {
   sig: string
   since: string
   adjustedOn: string
+  /** Dernière sauvegarde, ou dernier « Plus tard ». */
+  backedUp: string
 }
-export const EMPTY: Data = { profile: null, meals: [], weights: [], water: {}, pumps: [], fridge: [], ideas: [], saved: [], shopping: [], moves: [], steps: {}, autoSteps: false, ignored: [], remind: { water: false, meals: false, weigh: false }, sig: '', since: '', adjustedOn: '' }
+export const EMPTY: Data = { profile: null, meals: [], weights: [], water: {}, pumps: [], fridge: [], ideas: [], saved: [], shopping: [], moves: [], steps: {}, autoSteps: false, ignored: [], remind: { water: false, meals: false, weigh: false }, sig: '', since: '', adjustedOn: '', backedUp: '' }

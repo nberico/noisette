@@ -1,6 +1,6 @@
 import { dayKcal } from './move'
 import { addDays, bmi, isoDate, latestWeight, losingFast, plan, sum } from './nutrition'
-import type { Data, Profile } from './types'
+import type { Data, Meal, Profile } from './types'
 
 export const planFor = (d: Data, date: string, p: Profile = d.profile!) => {
   const kg = latestWeight(d.weights.filter((w) => w.date <= date), p.weight)
@@ -67,6 +67,25 @@ export function review(d: Data, today = isoDate()) {
   if (p.move && !minutes) t.push('Aucune activité notée. Une seule petite marche suffit pour reprendre.')
   if (!t.length) t.push('Belle semaine. Continue comme ça.')
   return { ...r, tips: t.slice(0, 2) }
+}
+
+/** Repas à refaire d'un geste : les plus fréquents des 60 derniers jours, puis les plus récents. */
+export function usual(meals: Meal[], today = isoDate(), max = 5): Meal[] {
+  const by = new Map<string, { n: number; m: Meal }>()
+  for (const m of meals) {
+    const k = m.title.trim().toLowerCase()
+    if (m.demo || !k || !m.items.length || m.date < addDays(today, -60)) continue
+    const old = by.get(k)
+    by.set(k, { n: (old?.n ?? 0) + 1, m: old && old.m.date > m.date ? old.m : m })
+  }
+  return [...by.values()].sort((a, b) => b.n - a.n || b.m.date.localeCompare(a.m.date)).slice(0, max).map((x) => x.m)
+}
+
+/** Tout est sur le téléphone : un rappel par mois, à partir de deux semaines d'usage. */
+export function needsBackup(d: Data, today = isoDate()): boolean {
+  if (d.backedUp) return d.backedUp <= addDays(today, -30)
+  const first = [...d.meals, ...d.weights].map((x) => x.date).sort()[0]
+  return !!first && first <= addDays(today, -14)
 }
 
 /** Jeûne de nuit : jamais pendant l'allaitement, la récupération ou en poids trop bas. */

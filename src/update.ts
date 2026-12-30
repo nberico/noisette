@@ -28,20 +28,29 @@ export async function genuine(r: Release, publicKey = PUBLIC_KEY): Promise<boole
 /** À appeler à chaque démarrage : sans ce signal, le module revient à la version précédente. */
 export const confirmStart = () => { if (Capacitor.isNativePlatform()) void CapacitorUpdater.notifyAppReady().catch(() => {}) }
 
-/** Télécharge la nouvelle version s'il y en a une. Elle s'applique quand l'app passe en arrière-plan. */
-export async function checkUpdate(): Promise<string> {
-  if (!Capacitor.isNativePlatform()) return "Disponible seulement dans l'app."
+/** ready : version téléchargée, applicable tout de suite. */
+export interface Check { msg: string; ready?: { id: string; version: string } }
+let running: Promise<Check> | null = null
+/** Télécharge la nouvelle version s'il y en a une. Un seul téléchargement à la fois. */
+export const checkUpdate = (): Promise<Check> => (running ??= check().finally(() => { running = null }))
+
+async function check(): Promise<Check> {
+  if (!Capacitor.isNativePlatform()) return { msg: "Disponible seulement dans l'app." }
   const res = await fetch(BASE + 'latest.json', { cache: 'no-store' })
   if (!res.ok) throw new Error('Mise à jour injoignable.')
   const r = (await res.json()) as Release
-  if (!newer(r.version, VERSION)) return 'Tu as la dernière version.'
+  if (!newer(r.version, VERSION)) return { msg: 'Tu as la dernière version.' }
   if (!(await genuine(r))) throw new Error('Paquet refusé : signature invalide.')
-  if (Number((await App.getInfo()).build) < r.native) return `La version ${r.version} demande un nouvel APK.`
+  if (Number((await App.getInfo()).build) < r.native) return { msg: `La version ${r.version} demande un nouvel APK.` }
   const { bundles } = await CapacitorUpdater.list()
   const had = bundles.find((b) => b.version === r.version)
-  if (had?.status === 'error') return `La version ${r.version} n'a pas démarré. Elle est ignorée.`
+  if (had?.status === 'error') return { msg: `La version ${r.version} n'a pas démarré. Elle est ignorée.` }
   const b = had?.status === 'success' || had?.status === 'pending' ? had
     : await CapacitorUpdater.download({ url: `${BASE}noisette-${r.version}.zip`, version: r.version, checksum: r.sha256 })
+  // Sans toucher au bouton, elle s'applique quand l'app passe en arrière-plan.
   await CapacitorUpdater.next({ id: b.id })
-  return `Version ${r.version} prête : ferme puis rouvre l'app.`
+  return { msg: `Version ${r.version} prête.`, ready: { id: b.id, version: r.version } }
 }
+
+/** Relance l'app sur la nouvelle version. */
+export const applyUpdate = (id: string) => CapacitorUpdater.set({ id })

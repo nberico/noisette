@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { canFast, fastNow, planFor, review, tuning } from './coach'
+import { canFast, fastNow, needsBackup, planFor, review, tuning, usual } from './coach'
 import { addDays } from './nutrition'
 import { type Data, EMPTY, type Profile } from './types'
 
@@ -44,6 +44,19 @@ test('bilan : deux conseils au plus, manger assez en premier', () => {
   expect(review(make(planFor(make(0, 0), today).kcal, 0.2), today).tips[0]).toMatch(/Belle/)
 })
 const EMPTY_WITH: Data = { ...EMPTY, profile: p }
+test('repas habituels : fréquents puis récents, sans doublon ni démo', () => {
+  const m = (title: string, n: number, o = {}) => ({ ...meal(addDays(today, -n), 300), title, ...o })
+  const r = usual([m('Porridge', 9), m('porridge ', 2), m('Riz', 1), m('Pâtes', 3), m('Démo', 0, { demo: true }), m('Vieux', 70), m('', 1)], today)
+  expect(r.map((x) => x.title)).toEqual(['porridge ', 'Riz', 'Pâtes'])
+})
+test('sauvegarde : après 14 jours, puis chaque mois', () => {
+  const at = (n: number, o = {}) => ({ ...EMPTY, meals: [meal(addDays(today, -n), 1)], ...o })
+  expect(needsBackup(EMPTY, today)).toBe(false)
+  expect(needsBackup(at(5), today)).toBe(false)
+  expect(needsBackup(at(14), today)).toBe(true)
+  expect(needsBackup(at(90, { backedUp: addDays(today, -10) }), today)).toBe(false)
+  expect(needsBackup(at(90, { backedUp: addDays(today, -30) }), today)).toBe(true)
+})
 test('jeûne : après sevrage seulement', () => {
   expect(canFast(make(0, 0), today)).toBe(false)
   expect(canFast(make(0, 0, { feeding: 'non' }), today)).toBe(true)
