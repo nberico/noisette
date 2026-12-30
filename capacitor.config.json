@@ -1,1 +1,7 @@
-{ "appId": "fr.maison.noisette", "appName": "Noisette", "webDir": "dist", "android": { "backgroundColor": "#EDF3E4" } }
+{
+  "appId": "fr.maison.noisette",
+  "appName": "Noisette",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#EDF3E4" },
+  "plugins": { "CapacitorUpdater": { "autoUpdate": "off", "statsUrl": "", "updateUrl": "", "channelUrl": "" } }
+}

@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core'
 import { useEffect, useRef, useState } from 'react'
 import { FoodPicker, Kitchen, RecipeSheet } from './Kitchen'
 import MealEditor from './MealEditor'
+import { checkUpdate, VERSION } from './update'
 import Onboarding, { Choices, FEEDING } from './Onboarding'
 import { shareBackup } from './device'
 import { addDays, isoDate, latestWeight, losingFast, plan, sum } from './nutrition'
@@ -153,6 +154,7 @@ function Settings({ d, onEdit, open }: { d: Data; onEdit: () => void; open: (o: 
   const p = d.profile!
   const [key, setKey] = useState('')
   const [saved, setSaved] = useState(false)
+  const [upd, setUpd] = useState('')
   const [msg, setMsg] = useState('')
   useEffect(() => { get<string>('apiKey').then((k) => setSaved(!!k)) }, [])
   const g = planFor(d, isoDate())
@@ -173,6 +175,11 @@ function Settings({ d, onEdit, open }: { d: Data; onEdit: () => void; open: (o: 
         <input className="field" type="password" autoComplete="off" aria-label="Clé API Claude" placeholder="Clé API Claude" value={key} onChange={(e) => setKey(e.target.value)} />
         <div className="btns"><button disabled={!key.trim()} onClick={async () => { await set('apiKey', key.trim()); setKey(''); setSaved(true) }}>Enregistrer</button>
           {saved && <button onClick={async () => { await del('apiKey'); setSaved(false) }}>Retirer la clé</button>}</div>
+      </section>
+      <section className="card">
+        <h2>Version {VERSION}</h2>
+        <div className="btns"><button onClick={async () => { setUpd('Je regarde…'); try { setUpd(await checkUpdate()) } catch (e) { setUpd((e as Error).message) } }}>Chercher une mise à jour</button></div>
+        {upd && <p role="status">{upd}</p>}
       </section>
       <section className="card">
         <h2>Repères</h2>

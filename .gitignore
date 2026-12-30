@@ -10,3 +10,4 @@ keystore.properties
 build.log
 *.jks
 .env*
+maj.pem
