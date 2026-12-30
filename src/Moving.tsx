@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { type Open, planFor, type Update } from './App'
-import { canCountSteps, connectSteps, readSteps } from './health'
+import { canCountSteps, connectHealth, mergeHealth, readHealth } from './health'
 import { dayKcal, parseMove, sessionKcal, sport, SPORTS, walkMinutes } from './move'
 import { addDays, isoDate, latestWeight, plan, type Plan } from './nutrition'
 import type { Data, MovePlan, Profile } from './types'
@@ -46,10 +46,10 @@ export function Moving({ d, update, open }: { d: Data; update: Update; open: (o:
   const connect = async () => {
     setMsg('')
     try {
-      await connectSteps()
-      const s = await readSteps()
-      update((x) => ({ ...x, autoSteps: true, steps: { ...x.steps, ...s } }))
-      if (!Object.keys(s).length) setMsg("Connecté, mais aucun pas trouvé. Dans Samsung Health : Paramètres, Santé Connect, autorise l'écriture des pas.")
+      await connectHealth()
+      const h = await readHealth()
+      update((x) => ({ ...mergeHealth(x, h), autoSteps: true }))
+      if (!Object.keys(h.steps).length) setMsg("Connecté, mais aucun pas trouvé. Dans Samsung Health : Paramètres, Santé Connect, autorise l'écriture des pas.")
     } catch (e) { setMsg((e as Error).message) }
   }
   return (
@@ -62,14 +62,14 @@ export function Moving({ d, update, open }: { d: Data; update: Update; open: (o:
         <p className="mute">Environ {nf(dayKcal(mine, steps, kg, p.activity))} kcal dépensées en bougeant, en plus de tes journées habituelles.</p>
         {g.eatBack > 0 && <p>J'ai ajouté <b>{nf(g.eatBack)} kcal</b> à tes repas du jour, pour que tu gardes assez d'énergie.</p>}
         <ul className="plain">{mine.map((m) => (
-          <li key={m.id}><span aria-hidden="true">{sport(m.kind).emoji}</span>{sport(m.kind).name}, {nf(m.minutes)} min<b>{nf(sessionKcal(m.kind, m.minutes, kg))} kcal</b><button className="x" aria-label={`Supprimer ${sport(m.kind).name}`} onClick={() => update((x) => ({ ...x, moves: x.moves.filter((y) => y.id !== m.id) }))}>✕</button></li>
+          <li key={m.id}><span aria-hidden="true">{sport(m.kind).emoji}</span>{sport(m.kind).name}, {nf(m.minutes)} min<b>{nf(sessionKcal(m.kind, m.minutes, kg))} kcal</b><button className="x" aria-label={`Supprimer ${sport(m.kind).name}`} onClick={() => update((x) => ({ ...x, moves: x.moves.filter((y) => y.id !== m.id), ignored: m.id.startsWith('sc:') ? [...x.ignored, m.id] : x.ignored }))}>✕</button></li>
         ))}</ul>
         <button className="cta" onClick={() => open({ k: 'move' })}>+ Activité</button>
         <div className="btns">
           {!d.autoSteps && <button onClick={() => open({ k: 'steps' })}>Noter mes pas</button>}
-          {canCountSteps() && !d.autoSteps && <button onClick={connect}>Compter mes pas automatiquement</button>}
+          {canCountSteps() && !d.autoSteps && <button onClick={connect}>Relier Santé Connect</button>}
         </div>
-        {d.autoSteps && <p className="mute">Pas lus dans Santé Connect. <button className="link" onClick={() => update((x) => ({ ...x, autoSteps: false }))}>Arrêter</button></p>}
+        {d.autoSteps && <p className="mute">Pas, séances et pesées lus dans Santé Connect. <button className="link" onClick={() => update((x) => ({ ...x, autoSteps: false }))}>Arrêter</button></p>}
         {msg && <p className="err" role="alert">{msg}</p>}
       </section>
       <section className="card">

@@ -5,7 +5,7 @@ import { PUBLIC_KEY } from './update-key'
 
 declare const __VERSION__: string
 export const VERSION = __VERSION__
-const BASE = 'https://raw.githubusercontent.com/nberico/noisette/main/maj/'
+export const BASE = 'https://raw.githubusercontent.com/nberico/noisette/main/maj/'
 
 /** native : plus petit versionCode de l'APK capable de faire tourner ce paquet. */
 export interface Release { version: string; native: number; sha256: string; sig: string }

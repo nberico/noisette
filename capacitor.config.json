@@ -3,5 +3,8 @@
   "appName": "Noisette",
   "webDir": "dist",
   "android": { "backgroundColor": "#EDF3E4" },
-  "plugins": { "CapacitorUpdater": { "autoUpdate": "off", "statsUrl": "", "updateUrl": "", "channelUrl": "" } }
+  "plugins": {
+    "CapacitorUpdater": { "autoUpdate": "off", "statsUrl": "", "updateUrl": "", "channelUrl": "" },
+    "LocalNotifications": { "smallIcon": "ic_stat_noisette", "iconColor": "#2F6B3F" }
+  }
 }

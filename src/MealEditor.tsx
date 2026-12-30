@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { type Analysis, analyse } from './ai'
 import { rescale, sum } from './nutrition'
+import { canScan, scanFood } from './scan'
 import { savePhoto } from './store'
 import { type Food, type Meal, type Profile, SLOTS, type Slot } from './types'
 import { nf, Pet, Photo, Sheet, Voice } from './ui'
@@ -30,8 +31,8 @@ function Row({ f, onChange, onRemove }: { f: Food; onChange: (f: Food) => void; 
   )
 }
 
-export default function MealEditor({ profile, date, photo, meal, manual, onSave, onDelete, onClose }: {
-  profile: Profile; date: string; photo?: string; meal?: Meal; manual?: boolean
+export default function MealEditor({ profile, date, photo, meal, manual, scan, onSave, onDelete, onClose }: {
+  profile: Profile; date: string; photo?: string; meal?: Meal; manual?: boolean; scan?: boolean
   onSave: (m: Meal) => void; onDelete?: () => void; onClose: () => void
 }) {
   const [note, setNote] = useState('')
@@ -51,6 +52,15 @@ export default function MealEditor({ profile, date, photo, meal, manual, onSave,
       setNote('')
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
+  const addScan = async () => {
+    setErr('')
+    try {
+      const f = await scanFood()
+      if (!f) return
+      setRes((r) => { const items = [...(r?.items ?? []).filter((x) => x.name.trim()), f]; setRef(items); return { ...(r ?? { title: '', tip: '', question: '' }), items } })
+    } catch (e) { setErr((e as Error).message) }
+  }
+  useEffect(() => { if (scan) void addScan() }, [])
   const change = (i: number, f: Food) => {
     const old = res!.items[i]
     const next = f.grams !== old.grams && old.grams === 0 && ref[i] ? rescale(ref[i], f.grams) : f
@@ -82,6 +92,7 @@ export default function MealEditor({ profile, date, photo, meal, manual, onSave,
         <ul className="foods">{res.items.map((f, i) => <Row key={i + '-' + res.items.length} f={f} onChange={(x) => change(i, x)}
           onRemove={() => { setRef(ref.filter((_, j) => j !== i)); setRes({ ...res, items: res.items.filter((_, j) => j !== i) }) }} />)}</ul>
         <button className="link" onClick={() => { setRef([...ref, BLANK]); setRes({ ...res, items: [...res.items, BLANK] }) }}>+ Ajouter un aliment</button>
+        {canScan() && <button className="link" onClick={addScan}>+ Scanner un produit</button>}
         <div className="seg" role="group" aria-label="Moment">{SLOTS.map((s) => <button key={s} aria-pressed={s === slot} onClick={() => setSlot(s)}>{s}</button>)}</div>
       </>}
       {!(busy && !res) && <>

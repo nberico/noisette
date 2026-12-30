@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import { FoodPicker, Kitchen, RecipeSheet } from './Kitchen'
 import MealEditor from './MealEditor'
 import { Moving, MoveSheet, ProgramSheet, StepsSheet } from './Moving'
-import { canCountSteps, readSteps } from './health'
+import { installApk, newApk } from './apk'
+import { canCountSteps, mergeHealth, readHealth } from './health'
+import { applyReminders, canRemind } from './remind'
+import { canScan } from './scan'
 import { dayKcal, sport, walkMinutes } from './move'
-import { checkUpdate, VERSION } from './update'
+import { checkUpdate, type Release, VERSION } from './update'
 import Onboarding, { Choices, FEEDING } from './Onboarding'
 import { shareBackup } from './device'
 import { addDays, isoDate, latestWeight, losingFast, plan, sum } from './nutrition'
@@ -19,7 +22,7 @@ export type Open =
   | { k: 'recipe'; recipe: Recipe } | { k: 'pick' }
   | { k: 'move' } | { k: 'steps' } | { k: 'program' }
   | { k: 'add' } | { k: 'weight' } | { k: 'pump' } | { k: 'feeding' }
-  | { k: 'meal'; photo?: string; meal?: Meal; manual?: boolean }
+  | { k: 'meal'; photo?: string; meal?: Meal; manual?: boolean; scan?: boolean }
 
 export const planFor = (d: Data, date: string) => {
   const p = d.profile!, kg = latestWeight(d.weights.filter((w) => w.date <= date), p.weight)
@@ -56,6 +59,7 @@ function Today({ d, update, date, setDate, open }: { d: Data; update: Update; da
         <h1>{date === today ? "Aujourd'hui" : longDate(date)}</h1>
         <button className="round" aria-label="Jour suivant" disabled={date >= today} onClick={() => setDate(addDays(date, 1))}>›</button>
       </nav>
+      {date === today && <ApkCard />}
       <section className="hero">
         <div className="ring">
           <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -96,6 +100,41 @@ function Today({ d, update, date, setDate, open }: { d: Data; update: Update; da
         </button>
       ))}
     </main>
+  )
+}
+
+function ApkCard() {
+  const [r, setR] = useState<Release | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => { newApk().then(setR, () => {}) }, [])
+  if (!r) return null
+  return (
+    <section className="card">
+      <h2>Nouvelle version à installer</h2>
+      <p className="mute">Android te demandera de confirmer, et la première fois d'autoriser Noisette à installer. Tes données restent.</p>
+      <button className="cta" disabled={busy} onClick={async () => { setBusy(true); setErr(''); try { await installApk(r) } catch (e) { setErr((e as Error).message || 'Installation impossible.') } setBusy(false) }}>{busy ? 'Je télécharge…' : 'Installer'}</button>
+      {err && <p className="err" role="alert">{err}</p>}
+    </section>
+  )
+}
+
+function Reminders({ d, update }: { d: Data; update: Update }) {
+  const [err, setErr] = useState('')
+  if (!canRemind()) return null
+  const flip = async (k: 'water' | 'meals' | 'weigh') => {
+    const remind = { ...d.remind, [k]: !d.remind[k] }
+    setErr('')
+    try { await applyReminders(remind, d.profile!.pet); update((x) => ({ ...x, remind })) } catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <section className="card">
+      <h2>Rappels</h2>
+      <ul className="plain">{([['water', 'Eau, à 10 h, 15 h et 18 h'], ['meals', 'Repas, à 13 h et 20 h'], ['weigh', 'Pesée, le lundi à 8 h']] as const).map(([k, t]) => (
+        <li key={k}><label className="check"><input type="checkbox" checked={d.remind[k]} onChange={() => flip(k)} />{t}</label></li>
+      ))}</ul>
+      {err && <p className="err" role="alert">{err}</p>}
+    </section>
   )
 }
 
@@ -160,7 +199,7 @@ function Progress({ d, update, open }: { d: Data; update: Update; open: (o: Open
   )
 }
 
-function Settings({ d, onEdit, open }: { d: Data; onEdit: () => void; open: (o: Open) => void }) {
+function Settings({ d, update, onEdit, open }: { d: Data; update: Update; onEdit: () => void; open: (o: Open) => void }) {
   const p = d.profile!
   const [key, setKey] = useState('')
   const [saved, setSaved] = useState(false)
@@ -179,6 +218,7 @@ function Settings({ d, onEdit, open }: { d: Data; onEdit: () => void; open: (o: 
         <button className="cta soft" onClick={onEdit}>Modifier mon profil</button>
       </section>
       <button className="card meal" onClick={() => open({ k: 'feeding' })}><span><small>Allaitement</small><b>{FEEDING.find((f) => f.v === p.feeding)!.t}{p.feeding === 'partiel' && ` : ${nf(p.feeds)} par jour`}{p.pumps && ' + tirages'}</b></span><strong>›</strong></button>
+      <Reminders d={d} update={update} />
       <section className="card">
         <h2>Analyse par IA</h2>
         <p className="mute">{saved ? 'Clé enregistrée sur ce téléphone.' : 'Sans clé, les analyses sont fictives.'} Les photos de repas et tes précisions sont envoyées à Anthropic. Tes photos de progression ne le sont jamais.</p>
@@ -291,7 +331,7 @@ export default function App() {
   const auto = !!d?.autoSteps
   useEffect(() => {
     if (!auto || !canCountSteps()) return
-    const f = () => { if (!document.hidden) readSteps().then((s) => update((x) => ({ ...x, steps: { ...x.steps, ...s } }))).catch(() => {}) }
+    const f = () => { if (!document.hidden) readHealth().then((h) => update((x) => mergeHealth(x, h))).catch(() => {}) }
     f()
     document.addEventListener('visibilitychange', f)
     return () => document.removeEventListener('visibilitychange', f)
@@ -332,7 +372,7 @@ export default function App() {
       {tab === 'kitchen' && <Kitchen {...{ d, update }} left={() => { const g = planFor(d, isoDate()), t = sum(d.meals.filter((m) => m.date === isoDate()).flatMap((m) => m.items)); return { kcal: Math.max(0, g.kcal - t.kcal), protein: Math.max(0, Math.round(g.protein - t.protein)) } }} open={setSheet} />}
       {tab === 'move' && <Moving {...{ d, update }} open={setSheet} />}
       {tab === 'progress' && <Progress {...{ d, update }} open={setSheet} />}
-      {tab === 'me' && <Settings d={d} onEdit={() => setEditing(true)} open={setSheet} />}
+      {tab === 'me' && <Settings d={d} update={update} onEdit={() => setEditing(true)} open={setSheet} />}
       <nav className="tabs" aria-label="Menu">
         <button aria-current={tab === 'today' ? 'page' : undefined} onClick={() => { setTab('today'); setDate(isoDate()) }}>Journal</button>
         <button aria-current={tab === 'kitchen' ? 'page' : undefined} onClick={() => setTab('kitchen')}>Cuisine</button>
@@ -348,13 +388,14 @@ export default function App() {
             <button className="tile" onClick={() => openMeal()}><span aria-hidden="true">🎙️</span>Décrire</button>
             <PhotoButton className="tile" onPhoto={openMeal}><span aria-hidden="true">🖼️</span>Galerie</PhotoButton>
             <button className="tile" onClick={() => openMeal(undefined, true)}><span aria-hidden="true">✏️</span>À la main</button>
+            {canScan() && <button className="tile" onClick={() => setSheet({ k: 'meal', manual: true, scan: true })}><span aria-hidden="true">🏷️</span>Code-barres</button>}
             <button className="tile" onClick={() => setSheet({ k: 'move' })}><span aria-hidden="true">👟</span>Activité</button>
             <button className="tile" onClick={() => setSheet({ k: 'weight' })}><span aria-hidden="true">⚖️</span>Pesée</button>
             {p.pumps && p.feeding !== 'non' && <button className="tile" onClick={() => setSheet({ k: 'pump' })}><span aria-hidden="true">🥛</span>Lait tiré</button>}
           </div>
         </Sheet>
       )}
-      {sheet?.k === 'meal' && <MealEditor profile={p} date={sheet.meal?.date ?? date} photo={sheet.photo} meal={sheet.meal} manual={sheet.manual} onClose={close}
+      {sheet?.k === 'meal' && <MealEditor profile={p} date={sheet.meal?.date ?? date} photo={sheet.photo} meal={sheet.meal} manual={sheet.manual} scan={sheet.scan} onClose={close}
         onSave={(m) => { update((x) => ({ ...x, meals: [...x.meals.filter((y) => y.id !== m.id), m] })); close(); setTab('today') }}
         onDelete={sheet.meal && (() => { const m = sheet.meal!; update((x) => ({ ...x, meals: x.meals.filter((y) => y.id !== m.id) })); if (m.photo) del(m.photo); close() })} />}
       {sheet?.k === 'pick' && <FoodPicker d={d} update={update} onClose={close} />}

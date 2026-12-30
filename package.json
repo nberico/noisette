@@ -1,7 +1,7 @@
 {
   "name": "noisette",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.1",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5199",
@@ -12,11 +12,14 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
+    "@capacitor-community/file-opener": "^8.0.1",
     "@capacitor-community/speech-recognition": "^9.0.0",
     "@capacitor/android": "^9.2.1",
     "@capacitor/app": "^9.0.3",
+    "@capacitor/barcode-scanner": "^4.1.0",
     "@capacitor/core": "^9.2.1",
     "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.1",
     "@capacitor/share": "^9.0.3",
     "@capgo/capacitor-health": "^9.0.1",
     "@capgo/capacitor-updater": "^9.1.9",

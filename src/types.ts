@@ -46,6 +46,7 @@ export interface Recipe {
 }
 /** Séance pratiquée. */
 export interface Move { id: string; date: string; kind: string; minutes: number }
+export interface Remind { water: boolean; meals: boolean; weigh: boolean }
 /** Programme de la semaine. */
 export interface MovePlan { kind: string; minutes: number; days: number; steps: number }
 export interface Buy { id: string; name: string; qty: string; done: boolean }
@@ -63,7 +64,10 @@ export interface Data {
   shopping: Buy[]
   moves: Move[]
   steps: Record<string, number>
-  /** Pas lus dans Santé Connect. */
+  /** Pas, séances et pesées lus dans Santé Connect. */
   autoSteps: boolean
+  /** Séances importées puis supprimées : ne pas les remettre. */
+  ignored: string[]
+  remind: Remind
 }
-export const EMPTY: Data = { profile: null, meals: [], weights: [], water: {}, pumps: [], fridge: [], ideas: [], saved: [], shopping: [], moves: [], steps: {}, autoSteps: false }
+export const EMPTY: Data = { profile: null, meals: [], weights: [], water: {}, pumps: [], fridge: [], ideas: [], saved: [], shopping: [], moves: [], steps: {}, autoSteps: false, ignored: [], remind: { water: false, meals: false, weigh: false } }
