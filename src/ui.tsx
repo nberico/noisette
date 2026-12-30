@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { listen, shrink } from './device'
+import { shrink } from './device'
+import { useDictation } from './dictation'
 import { usePhoto } from './store'
 
 export function Pet({ mood = 'happy', size = 120 }: { mood?: 'happy' | 'think' | 'cheer'; size?: number }) {
@@ -35,12 +36,12 @@ export function Pet({ mood = 'happy', size = 120 }: { mood?: 'happy' | 'think' |
       <path d="M90 74c-7-13-22-15-33-8-12 8-16 23-11 35 6 15 22 23 44 23s38-8 44-23c5-12 1-27-11-35-11-7-26-5-33 8z" fill="#FFF1DE" />
       <path d="M82 37q8 10 6 20M98 37q-6 9-5 17" {...line} stroke="#C9632F" strokeWidth="4" opacity=".55" />
       {eye(66)}{eye(114)}
-      {mood === 'think' && <path d="M56 70q8-6 17-3M107 65q9-4 17 3" {...line} strokeWidth="3.5" />}
+      {mood === 'think' && <path d="M57 69q9-6 18 0M105 69q9-6 18 0" {...line} strokeWidth="3.5" />}
       <ellipse cx="52" cy="104" rx="8.5" ry="5.5" fill="#FF9F8C" opacity=".65" /><ellipse cx="128" cy="104" rx="8.5" ry="5.5" fill="#FF9F8C" opacity=".65" />
       <path d="M84 98q6-4 12 0-1 7-6 7t-6-7z" fill="#5A3020" />
       {mood === 'cheer'
         ? <path d="M79 108q11 3 22 0-1 13-11 13t-11-13z" fill="#8C3B2E" />
-        : mood === 'think' ? <path d="M84 113q6-3 12 0" {...line} strokeWidth="3.5" /> : <path d="M78 108q6 7 12 0 6 7 12 0" {...line} strokeWidth="3.5" />}
+        : mood === 'think' ? <path d="M81 109q9 8 18 0" {...line} strokeWidth="3.5" /> : <path d="M78 108q6 7 12 0 6 7 12 0" {...line} strokeWidth="3.5" />}
       <g className="nut">
         <path d="M90 172c-13-5-18-14-17-25h34c1 11-4 20-17 25z" fill={g('nut')} /><path d="M79 151q1 8 5 12" {...line} stroke="#FFE3B5" strokeWidth="3" opacity=".8" />
         <path d="M70 148c0-10 9-15 20-15s20 5 20 15q-20 5-40 0z" fill="#7A4A26" /><path d="M90 134q0-5 4-7" {...line} stroke="#7A4A26" strokeWidth="4" />
@@ -94,22 +95,18 @@ export function Num({ label, unit, value, onChange, step = 1, min = 0, max = 999
 }
 
 export function Voice({ value, onChange, placeholder }: { value: string; onChange: (t: string) => void; placeholder: string }) {
-  const [on, setOn] = useState(false)
-  const [err, setErr] = useState('')
-  const stop = useRef<() => void>(() => {})
-  useEffect(() => () => stop.current(), [])
-  const toggle = async () => {
-    if (on) { stop.current(); setOn(false); return }
-    setErr('')
-    const before = value ? value.trim() + ' ' : ''
-    try {
-      setOn(true)
-      stop.current = await listen((t) => onChange(before + t), () => setOn(false))
-    } catch (e) {
-      setOn(false)
-      setErr(e instanceof Error ? e.message : 'Dictée indisponible.')
-    }
-  }
+  // base : le texte déjà là quand la phrase en cours a commencé.
+  const base = useRef<string | null>(null)
+  const { on, err, toggle, cancel } = useDictation(() => { base.current = null }, (t) => {
+    base.current ??= value.trim() && value.trim() + ' '
+    onChange(base.current + t)
+  })
+  // Texte envoyé, donc vidé par l'écran : la dictée ne doit pas le remettre.
+  const had = useRef(value)
+  useEffect(() => {
+    if (!value && had.current) { cancel(); base.current = null }
+    had.current = value
+  }, [value])
   return (
     <div className="voice">
       <textarea rows={3} aria-label="Précisions" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
@@ -117,7 +114,7 @@ export function Voice({ value, onChange, placeholder }: { value: string; onChang
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
           <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
         </svg>
-        {on ? "J'écoute… touche pour finir" : 'Dicter'}
+        {on ? 'Arrêter la dictée' : 'Dicter'}
       </button>
       {err && <p className="err" role="alert">{err}</p>}
     </div>

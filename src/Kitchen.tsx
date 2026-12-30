@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { Open, Update } from './App'
 import { slotNow } from './MealEditor'
 import { aiRecipes } from './ai'
-import { listen, shareText } from './device'
+import { shareText } from './device'
+import { useDictation } from './dictation'
 import { CATS, FOODS, key, parseFoods, same } from './foods'
 import { isoDate } from './nutrition'
 import { localRecipes, type Want } from './recipes'
@@ -13,60 +14,6 @@ const merge = (list: string[], add: string[]) => [...list, ...add.filter((a) => 
 
 /** Le frigo a pu changer depuis la recherche. */
 const missing = (r: Recipe, fridge: string[]) => r.ingredients.filter((i) => !i.have && !fridge.some((n) => same(n, i.name)))
-
-/** Dictée continue : Android s'arrête à chaque silence, on relance jusqu'à ce qu'elle touche le bouton. */
-function useDictation(onSegment: (t: string) => void) {
-  const [on, setOn] = useState(false)
-  const [live, setLive] = useState('')
-  const [err, setErr] = useState('')
-  const active = useRef(false)
-  const stop = useRef<() => void>(() => {})
-  const flush = useRef<() => void>(() => {})
-  const cb = useRef(onSegment)
-  cb.current = onSegment
-
-  const round = async (silent: number) => {
-    let heard = ''
-    let done = false
-    flush.current = () => {
-      if (done) return
-      done = true
-      setLive('')
-      if (heard) cb.current(heard)
-      if (!active.current) return
-      if (!heard && silent >= 1) { active.current = false; setOn(false); return }
-      stop.current()
-      void round(heard ? 0 : silent + 1)
-    }
-    const finish = flush.current
-    try {
-      // Le texte final arrive parfois juste après le signal de fin.
-      const s = await listen((t) => { if (!done) { heard = t; setLive(t) } }, () => setTimeout(finish, 900))
-      if (active.current) stop.current = s
-      else s()
-    } catch (e) {
-      done = true
-      active.current = false
-      setOn(false)
-      setErr(e instanceof Error ? e.message : 'Dictée indisponible.')
-    }
-  }
-  const toggle = () => {
-    if (active.current) {
-      active.current = false
-      setOn(false)
-      stop.current()
-      setTimeout(flush.current, 900)
-      return
-    }
-    setErr('')
-    active.current = true
-    setOn(true)
-    void round(0)
-  }
-  useEffect(() => () => { active.current = false; stop.current() }, [])
-  return { on, live, err, toggle }
-}
 
 function Fridge({ d, update, left, open }: { d: Data; update: Update; left: () => { kcal: number; protein: number }; open: (o: Open) => void }) {
   const [text, setText] = useState('')
@@ -91,7 +38,7 @@ function Fridge({ d, update, left, open }: { d: Data; update: Update; left: () =
       <section className="card">
         <button className={'mic big-mic' + (mic.on ? ' on' : '')} onClick={mic.toggle} aria-pressed={mic.on}>
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
-          {mic.on ? "J'écoute… touche pour finir" : 'Dicter mon frigo'}
+          {mic.on ? 'Arrêter la dictée' : 'Dicter mon frigo'}
         </button>
         <p className="mute" aria-live="polite">{mic.live ? `« ${mic.live} »` : 'Ouvre le frigo et cite ce que tu vois : « tomates, trois œufs, un reste de poulet ».'}</p>
         {mic.err && <p className="err" role="alert">{mic.err}</p>}

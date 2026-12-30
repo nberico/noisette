@@ -88,7 +88,7 @@ export default function MealEditor({ profile, date, photo, meal, manual, scan, o
         {res.demo && <p className="demo">DÉMO : valeurs fictives, pas ton repas.</p>}
         <input className="title" aria-label="Nom du repas" placeholder="Nom du repas" value={res.title} onChange={(e) => setRes({ ...res, title: e.target.value })} />
         <p className="total"><b>{nf(t!.kcal)} kcal</b> · P {nf(t!.protein)} g · G {nf(t!.carbs)} g · L {nf(t!.fat)} g</p>
-        {res.tip && <p className="tip">{res.tip}</p>}
+        {res.tip && <div className="says"><Pet mood="cheer" size={76} /><p>{res.tip}</p></div>}
         <ul className="foods">{res.items.map((f, i) => <Row key={i + '-' + res.items.length} f={f} onChange={(x) => change(i, x)}
           onRemove={() => { setRef(ref.filter((_, j) => j !== i)); setRes({ ...res, items: res.items.filter((_, j) => j !== i) }) }} />)}</ul>
         <button className="link" onClick={() => { setRef([...ref, BLANK]); setRes({ ...res, items: [...res.items, BLANK] }) }}>+ Ajouter un aliment</button>
