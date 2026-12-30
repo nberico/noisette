@@ -2,7 +2,7 @@ import { App } from '@capacitor/app'
 import { FileOpener } from '@capacitor-community/file-opener'
 import { Capacitor } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
-import { BASE, genuine, type Release } from './update'
+import { BASE, genuine, newer, type Release, VERSION } from './update'
 
 /** Nouvel APK signé disponible ? Ici, native est son versionCode. */
 export async function newApk(): Promise<Release | null> {
@@ -10,6 +10,8 @@ export async function newApk(): Promise<Release | null> {
   const res = await fetch(BASE + 'apk.json', { cache: 'no-store' })
   if (!res.ok) return null
   const r = (await res.json()) as Release
+  // Déjà à jour par le paquet : l'APK n'apporterait rien.
+  if (!newer(r.version, VERSION)) return null
   return Number((await App.getInfo()).build) < r.native && (await genuine(r)) ? r : null
 }
 

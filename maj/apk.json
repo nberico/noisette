@@ -1,6 +1,6 @@
 {
-  "version": "0.6.1",
-  "native": 7,
-  "sha256": "fe2976b229d61345c7cd0cd83ebd1a78f4a141d67ebda7c738ad341216d2c7f0",
-  "sig": "2q14OZOv/i88pbYF7KQ8bc1r21N79TAl6jiJmSPdgSnBqQIUf6ptEpH8R3ZCJddSoTlb9xvukbYfPs7sE3mDLQ=="
+  "version": "1.1.1",
+  "native": 8,
+  "sha256": "290a30d312ec97941fea2b2088d0a71250221157a5d48cc5191314827436c1ab",
+  "sig": "Zd4lqmN5aKRa7LSE0D+YJcadhNmQoKG1eKX6DJGyHDHKmohNrwf+H0MeM48lukru+ZtXUzvCYEN2BoGuTdoLVg=="
 }

@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "fr.maison.noisette"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 7
-        versionName "0.6.1"
+        versionCode 8
+        versionName "1.1.1"
         // Téléphones seulement : pas de version pour émulateur.
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
