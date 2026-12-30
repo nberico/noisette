@@ -81,5 +81,9 @@ export interface Data {
   adjustedOn: string
   /** Dernière sauvegarde, ou dernier « Plus tard ». */
   backedUp: string
+  /** Fêtes déjà vues. null : les noisettes n'ont pas encore été présentées. */
+  cheered: string[] | null
+  /** Tenue portée par l'écureuil. */
+  wear: string
 }
-export const EMPTY: Data = { profile: null, meals: [], weights: [], water: {}, pumps: [], fridge: [], ideas: [], saved: [], shopping: [], moves: [], steps: {}, autoSteps: false, ignored: [], remind: { water: false, meals: false, weigh: false }, sig: '', since: '', adjustedOn: '', backedUp: '' }
+export const EMPTY: Data = { profile: null, meals: [], weights: [], water: {}, pumps: [], fridge: [], ideas: [], saved: [], shopping: [], moves: [], steps: {}, autoSteps: false, ignored: [], remind: { water: false, meals: false, weigh: false }, sig: '', since: '', adjustedOn: '', backedUp: '', cheered: null, wear: '' }

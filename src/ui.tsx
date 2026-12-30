@@ -1,9 +1,12 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react'
 import { shrink } from './device'
 import { useDictation } from './dictation'
 import { usePhoto } from './store'
 
-export function Pet({ mood = 'happy', size = 120 }: { mood?: 'happy' | 'think' | 'cheer'; size?: number }) {
+/** Tenue choisie, portée partout dans l'app. */
+export const Wear = createContext('')
+export function Pet({ mood = 'happy', size = 120, wear }: { mood?: 'happy' | 'think' | 'cheer'; size?: number; wear?: string }) {
+  const chosen = useContext(Wear), on = wear ?? chosen
   const id = useId()
   const g = (n: string) => `url(#${id}${n})`
   const line = { fill: 'none', stroke: '#4A2A1A', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
@@ -27,6 +30,8 @@ export function Pet({ mood = 'happy', size = 120 }: { mood?: 'happy' | 'think' |
         <path d="M108 184C158 196 194 168 190 128 188 106 174 94 177 78 179 69 188 69 191 76 201 56 190 24 162 22 134 21 122 48 134 78 146 104 148 124 134 142 122 156 110 164 108 184z" fill={g('tail')} />
         <path d="M126 176c32-2 52-22 49-48-2-20-16-32-15-50 1-14 9-20 18-20-3-15-22-20-30-8-7 11-3 24 4 38 11 22 9 44-6 62-9 10-17 16-20 26z" fill="#FFD9AE" opacity=".6" />
       </g>
+      {on === 'ailes' && <g fill="#BFE3F2" stroke="#7FB9D3" strokeWidth="2.5" opacity=".92"><path d="M62 134C30 96 2 104 6 128c3 18 30 24 56 16z" /><path d="M62 146c-28 0-44 14-36 28 7 12 28 4 38-14z" /><path d="M118 134c32-38 60-30 56-6-3 18-30 24-56 16z" /><path d="M118 146c28 0 44 14 36 28-7 12-28 4-38-14z" /></g>}
+      {on === 'cape' && <><path d="M56 116C34 140 26 166 24 186q66 12 132 0c-2-20-10-46-32-70z" fill="#7C4BA0" /><path d="M56 116C40 138 34 164 33 187M124 116c16 22 22 48 23 71" fill="none" stroke="#5F3680" strokeWidth="3" /></>}
       <ellipse cx="72" cy="184" rx="19" ry="8.5" fill="#C9632F" /><ellipse cx="108" cy="184" rx="19" ry="8.5" fill="#C9632F" />
       <path d="M90 112c-28 0-41 25-41 46 0 20 17 28 41 28s41-8 41-28c0-21-13-46-41-46z" fill={g('fur')} />
       <path d="M90 126c-18 0-26 17-26 33 0 15 11 22 26 22s26-7 26-22c0-16-8-33-26-33z" fill="#FFF1DE" />
@@ -42,6 +47,14 @@ export function Pet({ mood = 'happy', size = 120 }: { mood?: 'happy' | 'think' |
       {mood === 'cheer'
         ? <path d="M79 108q11 3 22 0-1 13-11 13t-11-13z" fill="#8C3B2E" />
         : mood === 'think' ? <path d="M81 109q9 8 18 0" {...line} strokeWidth="3.5" /> : <path d="M78 108q6 7 12 0 6 7 12 0" {...line} strokeWidth="3.5" />}
+      {on === 'lunettes' && <g fill="#fff" fillOpacity=".25" stroke="#2F6B3F" strokeWidth="4.5"><circle cx="66" cy="88" r="17" /><circle cx="114" cy="88" r="17" /><path d="M83 86q7-5 14 0M49 84l-9-4M131 84l9-4" fill="none" /></g>}
+      {on === 'fleur' && <g transform="translate(128 44)"><g fill="#F7A1BE">{[0, 72, 144, 216, 288].map((a) => <circle key={a} cx="0" cy="-10" r="8.5" transform={`rotate(${a})`} />)}</g><circle r="6.5" fill="#FFD45E" /></g>}
+      {on === 'noeud' && <g fill="#D9466F"><path d="M90 36C74 18 58 20 60 36s18 16 30 2z" /><path d="M90 36c16-18 32-16 30 0s-18 16-30 2z" /><circle cx="90" cy="37" r="7.5" fill="#B02F55" /></g>}
+      {on === 'bonnet' && <><path d="M42 58C42 16 138 16 138 58z" fill="#3F7FB5" /><path d="M38 56q52-14 104 0 3 12-3 14-49-13-98 0-6-2-3-14z" fill="#F3F6FA" /><circle cx="90" cy="22" r="11" fill="#F3F6FA" /></>}
+      {on === 'paille' && <><ellipse cx="90" cy="50" rx="72" ry="13" fill="#E8C36A" /><path d="M54 48c0-40 72-40 72 0q-36 10-72 0z" fill="#F2D386" /><path d="M54 40q36 11 72 0v9q-36 10-72 0z" fill="#C9503E" /></>}
+      {on === 'couronne' && <><path d="M60 44L54 12l20 14L90 6l16 20 20-14-6 32q-30-9-60 0z" fill="#F6C33B" stroke="#C98F12" strokeWidth="2.5" strokeLinejoin="round" /><circle cx="90" cy="30" r="4.5" fill="#D9466F" /><circle cx="70" cy="33" r="3.5" fill="#3F93CF" /><circle cx="110" cy="33" r="3.5" fill="#3F93CF" /></>}
+      {on === 'echarpe' && <><path d="M52 116q38 20 76 0 7 8 2 16-40 21-80 0-5-8 2-16z" fill="#C2453B" /><path d="M114 128l16-5 6 34q-9 5-17 2z" fill="#A9352C" /><path d="M118 146l17-4M117 137l17-5" stroke="#F5D9A8" strokeWidth="3.5" /></>}
+      {on === 'cape' && <path d="M54 116q36 17 72 0 4 6 0 10-36 17-72 0-4-4 0-10z" fill="#9A64C2" />}
       <g className="nut">
         <path d="M90 172c-13-5-18-14-17-25h34c1 11-4 20-17 25z" fill={g('nut')} /><path d="M79 151q1 8 5 12" {...line} stroke="#FFE3B5" strokeWidth="3" opacity=".8" />
         <path d="M70 148c0-10 9-15 20-15s20 5 20 15q-20 5-40 0z" fill="#7A4A26" /><path d="M90 134q0-5 4-7" {...line} stroke="#7A4A26" strokeWidth="4" />

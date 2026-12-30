@@ -6,6 +6,7 @@ import MealEditor, { slotNow } from './MealEditor'
 import { Moving, MoveSheet, ProgramSheet, StepsSheet } from './Moving'
 import { installApk, newApk } from './apk'
 import { canCountSteps, mergeHealth, readHealth } from './health'
+import { Basket, Count, Party, Trail, Wardrobe } from './Rewards'
 import { applyReminders, canRemind } from './remind'
 import { canScan } from './scan'
 import { spent, type Spent, testKey } from './ai'
@@ -17,11 +18,11 @@ import { shareBackup } from './device'
 import { addDays, isoDate, latestWeight, losingFast, sum } from './nutrition'
 import { del, exportAll, get, importAll, savePhoto, set, useData } from './store'
 import { type Data, type Meal, type Profile, type Recipe, SLOTS } from './types'
-import { dayMonthYear, longDate, nf, Num, Pet, Photo, PhotoButton, Sheet } from './ui'
+import { dayMonthYear, longDate, nf, Num, Pet, Photo, PhotoButton, Sheet, Wear } from './ui'
 
 export type Update = (f: (d: Data) => Data) => void
 export type Open =
-  | { k: 'recipe'; recipe: Recipe } | { k: 'pick' }
+  | { k: 'recipe'; recipe: Recipe } | { k: 'pick' } | { k: 'nuts' }
   | { k: 'move' } | { k: 'steps' } | { k: 'program' }
   | { k: 'add' } | { k: 'weight' } | { k: 'pump' } | { k: 'feeding' }
   | { k: 'meal'; photo?: string; meal?: Meal; manual?: boolean; scan?: boolean }
@@ -39,6 +40,10 @@ function message(p: Profile, eaten: number, target: number, meals: number, water
   return say('Tu avances bien, un repas à la fois.', "Beau carnet ! Je range ça avec mes noisettes.", 'Bon suivi. Continue.')
 }
 
+/** Petites phrases quand on touche l'écureuil. */
+const CHAT = ['Hé, ça chatouille !', 'Une caresse, une noisette ? Marché conclu.', 'Je veille sur ton carnet.', 'Tu fais du bon travail, vraiment.', "J'ai caché une noisette. J'ai oublié où.",
+  'Une journée moyenne reste une belle journée.', 'Tu as pensé à souffler deux minutes ?', 'Petit pas, grand chêne.', "Bébé dort ? Alors on ne fait pas de bruit.", 'Moi aussi, je mange toutes les deux heures.', 'Je suis fier de nous.', 'La queue en panache, le moral aussi.']
+
 function Today({ d, update, date, setDate, open }: { d: Data; update: Update; date: string; setDate: (s: string) => void; open: (o: Open) => void }) {
   const p = d.profile!
   const g = planFor(d, date)
@@ -50,6 +55,9 @@ function Today({ d, update, date, setDate, open }: { d: Data; update: Update; da
   const today = isoDate()
   const left = g.kcal - t.kcal
   const C = 2 * Math.PI * 84
+  const [chat, setChat] = useState(-1)
+  useEffect(() => { if (chat >= 0) { const id = setTimeout(() => setChat(-1), 5000); return () => clearTimeout(id) } }, [chat])
+  const share = Math.min(1, t.kcal / g.kcal)
   const pour = (ml: number) => update((x) => ({ ...x, water: { ...x.water, [date]: Math.max(0, (x.water[date] ?? 0) + ml) } }))
   return (
     <main>
@@ -62,11 +70,12 @@ function Today({ d, update, date, setDate, open }: { d: Data; update: Update; da
       <section className="hero">
         <div className="ring">
           <svg viewBox="0 0 200 200" aria-hidden="true">
-            <circle cx="100" cy="100" r="84" /><circle className="v" cx="100" cy="100" r="84" strokeDasharray={C} strokeDashoffset={C * (1 - Math.min(1, t.kcal / g.kcal))} />
+            <circle cx="100" cy="100" r="84" /><circle className="v" cx="100" cy="100" r="84" strokeDasharray={C} strokeDashoffset={C * (1 - share)} />
+            <g className="tip-nut" style={{ transform: `rotate(${share * 360}deg)` }}><g transform="translate(184 100)"><g className="upright" style={{ transform: `rotate(${90 - share * 360}deg)` }}><g transform="translate(-20 -20)"><circle cx="20" cy="20" r="19" style={{ fill: '#fff', stroke: 'none' }} /><path d="M20 34c-8-4-10-9-9-16h18c1 7-1 12-9 16z" fill="#C98A47" /><path d="M9 18c0-6 5-8 11-8s11 2 11 8q-11 3-22 0z" fill="#7A4A26" /></g></g></g></g>
           </svg>
-          <div><b>{nf(Math.abs(left))}</b><span>{left >= 0 ? 'kcal restantes' : 'kcal en plus'}</span></div>
+          <div><b><Count value={Math.abs(left)} /></b><span>{left >= 0 ? 'kcal restantes' : 'kcal en plus'}</span></div>
         </div>
-        <div className="says"><Pet size={92} mood={meals.length ? 'cheer' : 'happy'} /><p>{message(p, t.kcal, g.kcal, meals.length, water, g.waterMl, date === today)}</p></div>
+        <div className="says"><button className="petbtn" aria-label={`Caresser ${p.pet}`} onClick={() => { setChat((chat + 1 + Math.floor(Math.random() * (CHAT.length - 1))) % CHAT.length); navigator.vibrate?.(15) }}><span key={chat} className={chat >= 0 ? 'boing' : ''}><Pet size={92} mood={meals.length || chat >= 0 ? 'cheer' : 'happy'} /></span></button><p key={chat}>{chat >= 0 ? CHAT[chat] : message(p, t.kcal, g.kcal, meals.length, water, g.waterMl, date === today)}</p></div>
         <p className="sumline">{nf(t.kcal)} mangées sur {nf(g.kcal)}{g.milk > 0 && <> · dont <b>{nf(g.milk)} pour le lait</b></>}{g.eatBack > 0 && <> · dont <b>{nf(g.eatBack)} pour ton activité</b></>}</p>
         <div className="macros">
           {([['Protéines', t.protein, g.protein, 'p'], ['Glucides', t.carbs, g.carbs, 'c'], ['Lipides', t.fat, g.fat, 'f']] as const).map(([n, v, max, c]) => (
@@ -74,6 +83,7 @@ function Today({ d, update, date, setDate, open }: { d: Data; update: Update; da
           ))}
         </div>
       </section>
+      <Basket d={d} date={date} onOpen={() => open({ k: 'nuts' })} />
       {date === today && p.fast && canFast(d) && (() => { const f = fastNow(p.fast); return <p className="card" role="status">{f.eating ? <>🍽️ Repas possibles jusqu'à <b>{f.at} h</b></> : <>🌙 Pause jusqu'à <b>{f.at} h</b>. Si tu as très faim ou la tête qui tourne, mange.</>}</p> })()}
       <section className="card water">
         <div><h2>Eau</h2><p><b>{nf(water / 1000, 2)}</b> / {nf(g.waterMl / 1000, 1)} L</p></div>
@@ -288,6 +298,7 @@ function Progress({ d, update, open }: { d: Data; update: Update; open: (o: Open
         <Goal d={d} />
         <Tune {...{ d, update }} />
       </section>
+      <Trail d={d} />
       <Week d={d} />
       <section className="card">
         <h2>7 derniers jours</h2>
@@ -492,7 +503,7 @@ export default function App() {
   const close = () => setSheet(null)
   const openMeal = (photo?: string, manual?: boolean) => setSheet({ k: 'meal', photo, manual })
   return (
-    <>
+    <Wear value={d.wear}>
       {error && <p className="err top" role="alert">{error}</p>}
       {tab === 'today' && <Today {...{ d, update, date, setDate }} open={setSheet} />}
       {tab === 'kitchen' && <Kitchen {...{ d, update }} left={() => { const g = planFor(d, isoDate()), t = sum(d.meals.filter((m) => m.date === isoDate()).flatMap((m) => m.items)); return { kcal: Math.max(0, g.kcal - t.kcal), protein: Math.max(0, Math.round(g.protein - t.protein)) } }} open={setSheet} />}
@@ -537,6 +548,8 @@ export default function App() {
       {sheet?.k === 'steps' && <StepsSheet d={d} date={date} update={update} onClose={close} />}
       {sheet?.k === 'program' && <ProgramSheet d={d} update={update} onClose={close} />}
       {sheet?.k === 'feeding' && <FeedingSheet p={p} update={update} onClose={close} />}
-    </>
+      {sheet?.k === 'nuts' && <Wardrobe d={d} update={update} onClose={close} />}
+      <Party d={d} update={update} ready={!sheet} />
+    </Wear>
   )
 }

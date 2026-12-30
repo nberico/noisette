@@ -101,3 +101,26 @@ details { border-top:1px solid var(--soft) } summary { min-height:48px; display:
 .col.short { height:70px } .plain li b + .x { margin-left:4px } .card > .bar { margin:10px 0 }
 .tabs { gap:2px; padding-left:8px; padding-right:10px } .tabs button:not(.fab) { font-size:.84rem; padding:0; min-width:0 } .fab { flex:none; width:56px; height:56px }
 .plain li b { white-space:nowrap }
+
+/* Noisettes, fêtes et mouvement */
+main > *:not(.err) { animation:rise .38s ease-out backwards } main > :nth-child(2) { animation-delay:.04s } main > :nth-child(3) { animation-delay:.08s } main > :nth-child(4) { animation-delay:.12s } main > :nth-child(n+5) { animation-delay:.16s }
+@keyframes rise { from { opacity:0; transform:translateY(14px) } }
+button:active:not(:disabled) { scale:.96 } button { transition:scale .12s }
+.col i { transform-origin:bottom; animation:grow .6s ease-out backwards } @keyframes grow { from { transform:scaleY(0) } }
+.ring svg { overflow:visible } .upright { transition:transform .6s } .ring .tip-nut { transform-origin:100px 100px; transition:transform .6s }
+.petbtn { flex:none; padding:0; border-radius:30px } .petbtn .boing { display:block; animation:boing .6s ease-out } @keyframes boing { 30% { transform:translateY(-16px) rotate(-6deg) } 60% { transform:translateY(0) scale(1.08,.92) } }
+.says p { animation:pop .3s ease-out } @keyframes pop { from { opacity:0; transform:scale(.9) } }
+.water .bar { height:16px } .water .bar i { background:linear-gradient(90deg,#3F93CF,#7CC0EA,#3F93CF); background-size:200% 100%; animation:flow 3s linear infinite } @keyframes flow { to { background-position:-200% 0 } }
+.purse { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 12px; border-radius:15px; background:#FBE9D6; color:#7A3512; font-weight:800 } .big-purse { display:flex; width:max-content; margin:6px auto 14px; padding:6px 18px; font-size:1.05rem } .big-purse b { font-size:1.5rem }
+.gestures { list-style:none; padding:0; display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:12px 0 4px; text-align:center } .gestures li > span { display:block } .gestures small { display:block; font-size:.8rem; font-weight:700; color:var(--mute); line-height:1.2 } .gestures .on small { color:var(--ink) }
+.gestures .on > span { animation:land .7s cubic-bezier(.3,1.5,.5,1) } @keyframes land { from { transform:translateY(-46px) rotate(-120deg); opacity:0 } }
+.weekline { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-top:14px; padding-top:14px; border-top:1px solid var(--line) } .weekline i { width:32px; height:32px; display:grid; place-items:center; border-radius:50%; background:var(--bg); font-style:normal; font-weight:800; font-size:.85rem; color:var(--mute) } .weekline .on { background:var(--green); color:#fff } .weekline .now { outline:3px solid var(--nut); outline-offset:1px }
+.stage { display:grid; place-items:center; padding:14px 0 6px; border-radius:24px; background:radial-gradient(circle,#FBE9D6,transparent 68%) } .stage .pet { animation:boing .6s ease-out }
+.outfits { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:16px } .outfits button { display:grid; justify-items:center; gap:4px; padding:10px 4px; border-radius:20px; background:var(--bg); font-weight:700; font-size:.85rem; border:3px solid transparent } .outfits [aria-pressed=true] { border-color:var(--green); background:#F5FAEE } .outfits .locked .pet { filter:grayscale(1); opacity:.45 } .outfits .locked { opacity:1 } .outfits .locked span { display:flex; align-items:center; gap:4px }
+.trail { position:relative; margin:10px 0 } .trail svg { display:block; width:100% } .way { fill:none; stroke:#C9B48F; stroke-width:5; stroke-linecap:round; stroke-dasharray:1 11 } .stone { fill:#fff; stroke:#C9B48F; stroke-width:3 } .stone.on { fill:var(--nut); stroke:#A8552A }
+.walker { position:absolute; width:58px; translate:-50% -92%; transition:left 1s,top 1s } .walker svg { width:58px }
+.confetti { position:fixed; inset:0; overflow:hidden; pointer-events:none; z-index:60 } .confetti i { position:absolute; top:-40px; font-style:normal; animation:fall 2.6s linear backwards; opacity:0 } @keyframes fall { from { transform:none; opacity:1 } 80% { opacity:1 } to { transform:translateY(105vh) rotate(540deg); opacity:0 } }
+.party { border:0; padding:0; width:min(400px,88vw); margin:auto; border-radius:32px; background:#fff; color:var(--ink); text-align:center; animation:pop .35s cubic-bezier(.3,1.5,.5,1) } .party::backdrop { background:#223019B3 } .party-in { padding:26px 22px 22px } .party p { margin-top:10px; font-size:1.05rem } .party .also { display:flex; justify-content:center; align-items:center; gap:6px; font-weight:800; font-size:.95rem }
+.halo { display:grid; place-items:center; padding-top:12px; margin-bottom:12px; background:radial-gradient(circle,#FFE9B8,transparent 66%) }
+.toast { position:fixed; left:50%; top:calc(14px + env(safe-area-inset-top)); translate:-50% 0; width:max-content; max-width:88vw; z-index:61; background:var(--ink); color:#fff; padding:14px 20px; border-radius:20px; font-weight:800; animation:pop .3s ease-out }
+@media (prefers-reduced-motion:reduce) { .confetti { display:none } }
