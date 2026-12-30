@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type Analysis, analyse } from './ai'
 import { rescale, sum } from './nutrition'
 import { canScan, scanFood } from './scan'
@@ -12,6 +12,20 @@ export const slotNow = (): Slot => {
 }
 const BLANK: Food = { name: '', grams: 100, kcal: 0, protein: 0, carbs: 0, fat: 0 }
 
+/** Champ d'une ligne qui s'agrandit pour montrer tout le texte. */
+function Grow({ value, onChange, className, label }: { value: string; onChange: (t: string) => void; className: string; label: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const fit = () => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px' }
+    fit()
+    addEventListener('resize', fit)
+    return () => removeEventListener('resize', fit)
+  }, [value])
+  return <textarea ref={ref} rows={1} className={className} aria-label={label} placeholder={label} value={value}
+    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))} />
+}
+
 function Row({ f, onChange, onRemove }: { f: Food; onChange: (f: Food) => void; onRemove: () => void }) {
   const [open, setOpen] = useState(!f.name)
   const field = (label: string, k: 'kcal' | 'protein' | 'carbs' | 'fat') => (
@@ -20,7 +34,7 @@ function Row({ f, onChange, onRemove }: { f: Food; onChange: (f: Food) => void; 
   return (
     <li>
       <div className="row">
-        <input className="name" aria-label="Aliment" placeholder="Aliment" value={f.name} onChange={(e) => onChange({ ...f, name: e.target.value })} />
+        <Grow className="name" label="Aliment" value={f.name} onChange={(name) => onChange({ ...f, name })} />
         <label className="g"><input type="number" min="0" inputMode="numeric" aria-label={`Poids de ${f.name || "l'aliment"}`} value={f.grams || ''}
           onChange={(e) => onChange(rescale(f, Math.max(0, +e.target.value)))} />g</label>
         <button className="kcal" aria-expanded={open} aria-label={`Détail de ${f.name}, ${f.kcal} kcal`} onClick={() => setOpen(!open)}>{nf(f.kcal)} kcal</button>
@@ -86,7 +100,7 @@ export default function MealEditor({ profile, date, photo, meal, manual, scan, o
       {busy && !res && <div className="wait" role="status"><Pet mood="think" size={110} /><p>{profile.pet} renifle ton assiette…</p></div>}
       {res && <>
         {res.demo && <p className="demo">DÉMO : valeurs fictives, pas ton repas.</p>}
-        <input className="title" aria-label="Nom du repas" placeholder="Nom du repas" value={res.title} onChange={(e) => setRes({ ...res, title: e.target.value })} />
+        <Grow className="title" label="Nom du repas" value={res.title} onChange={(title) => setRes({ ...res, title })} />
         <p className="total"><b>{nf(t!.kcal)} kcal</b> · P {nf(t!.protein)} g · G {nf(t!.carbs)} g · L {nf(t!.fat)} g</p>
         {res.tip && <div className="says"><Pet mood="cheer" size={76} /><p>{res.tip}</p></div>}
         <ul className="foods">{res.items.map((f, i) => <Row key={i + '-' + res.items.length} f={f} onChange={(x) => change(i, x)}
